@@ -60,14 +60,66 @@ window.EMIT = (function () {
     window.location.href = 'index.html';
   }
 
+  // Anropar en av serverfunktionerna i Supabase med den inloggades nyckel.
+  // Svarar med { ok, status, data } eller, med raw: true, själva svaret.
+  async function callFunction(name, opts) {
+    opts = opts || {};
+    var sess = await client.auth.getSession();
+    var token = sess.data && sess.data.session ? sess.data.session.access_token : '';
+    var qs = opts.query ? '?' + new URLSearchParams(opts.query).toString() : '';
+    var res;
+    try {
+      res = await fetch(cfg.SUPABASE_URL + '/functions/v1/' + name + qs, {
+        method: opts.method || (opts.body ? 'POST' : 'GET'),
+        headers: Object.assign({ apikey: cfg.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + token },
+          opts.body ? { 'Content-Type': 'application/json' } : {}),
+        body: opts.body ? JSON.stringify(opts.body) : undefined
+      });
+    } catch (e) {
+      return { ok: false, status: 0, data: { error: 'Det gick inte att nå servern.' } };
+    }
+    if (opts.raw) return res;
+    var data = {};
+    try { data = await res.json(); } catch (e) { /* tomt svar */ }
+    return { ok: res.ok, status: res.status, data: data };
+  }
+
+  // Öppnar en PDF som serverfunktionen skickar, i en ny flik.
+  async function openPdf(name, query, errorTarget) {
+    var win = window.open('', '_blank');
+    var res = await callFunction(name, { query: query, raw: true });
+    if (!res || !res.ok) {
+      if (win) win.close();
+      var msg = 'Fakturan gick inte att öppna.';
+      try { msg = (await res.json()).error || msg; } catch (e) { /* inget */ }
+      notice(errorTarget, msg, 'err');
+      return;
+    }
+    var url = URL.createObjectURL(await res.blob());
+    if (win) win.location.href = url; else window.location.assign(url);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
   var LABELS = {
     status: { mottaget: 'Mottaget', pagar: 'Pågår', klart: 'Klart' },
     category: { hemsida: 'Hemsida', it: 'IT' },
     kind: { hemsida: 'Hemsidan', doman: 'Domän', ssl: 'SSL', backup: 'Säkerhetskopia', annat: 'Övrigt' },
-    service: { ok: 'Fungerar', varning: 'Behöver ses över', nere: 'Nere' }
+    service: { ok: 'Fungerar', varning: 'Behöver ses över', nere: 'Nere' },
+    invoice: { sent: 'Obetald', overdue: 'Förfallen', partially_paid: 'Delbetald', paid: 'Betald',
+      credited: 'Krediterad', cancelled: 'Makulerad', written_off: 'Avskriven' }
   };
+  // Status och färg för en faktura, oavsett om den är inlagd för hand eller kommer från Accounted.
+  function invoiceState(inv) {
+    if (inv.paid) return { kind: 'betald', text: 'Betald' };
+    if (inv.status === 'credited' || inv.status === 'cancelled' || inv.status === 'written_off') return { kind: 'klart', text: LABELS.invoice[inv.status] };
+    var today = new Date().toISOString().slice(0, 10);
+    if (inv.status === 'overdue' || (inv.due_date && inv.due_date < today)) return { kind: 'nere', text: 'Förfallen' };
+    if (inv.status === 'partially_paid') return { kind: 'obetald', text: 'Delbetald' };
+    return { kind: 'obetald', text: 'Obetald' };
+  }
   function pill(kind, text) { return el('span', { class: 'pill pill-' + kind, text: text }); }
 
   return { configured: configured, client: client, el: el, clear: clear, date: date, money: money,
-    notice: notice, requireSession: requireSession, loadMe: loadMe, signOut: signOut, LABELS: LABELS, pill: pill };
+    notice: notice, requireSession: requireSession, loadMe: loadMe, signOut: signOut, LABELS: LABELS, pill: pill,
+    callFunction: callFunction, openPdf: openPdf, invoiceState: invoiceState };
 })();

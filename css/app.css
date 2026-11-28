@@ -73,3 +73,10 @@ main.prose{max-width:760px;gap:20px}
 .prose p,.prose li{color:var(--text2)}
 .prose ul{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
 .prose .meta{color:var(--muted);font-size:.92rem}
+.edit{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;background:var(--ground);border-radius:12px;padding:16px}
+.edit>.f{flex:1 1 160px;min-width:0}
+.edit .row-actions{display:flex;gap:8px}
+.tag{font-size:.78rem;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+details>summary::-webkit-details-marker{margin-right:6px}
+.f input[type=checkbox]{width:28px;height:28px;min-height:28px;accent-color:var(--ink)}
+.nw{white-space:nowrap}

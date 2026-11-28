@@ -42,12 +42,23 @@
 <button class="btn" type="submit">Lägg till</button>
 </form>
 <ul id="companies" class="list"></ul></section>
+<section class="card"><h2>Bjud in en kund</h2>
+<p class="lead">Kunden får ett mejl med en länk som loggar in direkt på Mina sidor.</p>
+<form id="inviteform" class="inline">
+<div class="f"><label for="u-email">E-postadress</label><input id="u-email" name="email" type="email" autocomplete="off" maxlength="200" required></div>
+<div class="f"><label for="u-name">Namn (valfritt)</label><input id="u-name" name="full_name" type="text" autocomplete="off" maxlength="200"></div>
+<div class="f"><label for="u-company">Företag</label><select id="u-company" name="company_id" required></select></div>
+<button class="btn" type="submit">Skicka inbjudan</button>
+</form>
+<div id="invitemsg"></div>
+</section>
 <section class="card"><h2>Användare</h2>
-<p class="lead">Nya användare bjuder du in i Supabase (Authentication). De dyker sedan upp här, och du kopplar dem till rätt företag.</p>
 <ul id="users" class="list"></ul></section>
 </div>
 
-<section class="card" data-panel="services" hidden><h2>Drift och status</h2>
+<section class="card" data-panel="services" hidden>
+<div class="head"><h2>Drift och status</h2><button id="checknow" class="btn ghost" type="button">Kontrollera nu</button></div>
+<p class="lead">Hemsida, domän och SSL kontrolleras automatiskt varje timme. Ange domänen som namn, till exempel <strong>exempel.se</strong>. Noteringen syns för kunden.</p>
 <form id="serviceform" class="inline">
 <div class="f"><label for="s-company">Företag</label><select id="s-company" name="company_id" required></select></div>
 <div class="f"><label for="s-kind">Typ</label><select id="s-kind" name="kind"><option value="hemsida">Hemsidan</option><option value="doman">Domän</option><option value="ssl">SSL</option><option value="backup">Säkerhetskopia</option><option value="annat">Övrigt</option></select></div>
@@ -58,8 +69,11 @@
 </form>
 <ul id="services" class="list"></ul></section>
 
-<section class="card" data-panel="invoices" hidden><h2>Fakturor</h2>
-<form id="invoiceform" class="inline">
+<section class="card" data-panel="invoices" hidden>
+<div class="head"><h2>Fakturor</h2><button id="syncnow" class="btn ghost" type="button">Hämta från Accounted</button></div>
+<p id="accstatus" class="lead">Kontrollerar kopplingen till Accounted …</p>
+<details><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Lägg till en faktura för hand</summary>
+<form id="invoiceform" class="inline" style="margin-top:12px">
 <div class="f"><label for="i-company">Företag</label><select id="i-company" name="company_id" required></select></div>
 <div class="f"><label for="i-number">Fakturanr</label><input id="i-number" name="number" type="text" maxlength="40" required></div>
 <div class="f"><label for="i-date">Datum</label><input id="i-date" name="issued_on" type="date" required></div>
@@ -68,6 +82,7 @@
 <div class="f"><label for="i-file">PDF (valfritt)</label><input id="i-file" name="file" type="file" accept="application/pdf"></div>
 <button class="btn" type="submit">Lägg till</button>
 </form>
+</details>
 <ul id="invoices" class="list"></ul></section>
 </div>
 </main>

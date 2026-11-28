@@ -32,10 +32,14 @@
     if (!res.data.length) { box.appendChild(el('p', { class: 'empty', text: 'Här visas status för er hemsida och drift när vi har lagt upp den.' })); return; }
     res.data.forEach(function (s) {
       var parts = [s.label, s.detail, s.renews_on ? 'förnyas ' + E.date(s.renews_on) : null].filter(Boolean);
+      var checked = s.auto_check && s.checked_at && ['hemsida', 'doman', 'ssl'].indexOf(s.kind) !== -1
+        ? (s.check_message ? s.check_message + ' · ' : '') + 'kontrollerat ' + new Date(s.checked_at).toLocaleString('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+        : null;
       box.appendChild(el('div', { class: 'card stat' }, [
         el('p', { class: 'k', text: L.kind[s.kind] || s.kind }),
         el('p', { class: 'v' }, [el('span', { class: 'dot dot-' + s.status, 'aria-hidden': 'true' }), L.service[s.status] || s.status]),
-        el('p', { class: 'd', text: parts.join(' · ') })
+        el('p', { class: 'd', text: parts.join(' · ') }),
+        checked ? el('p', { class: 'd', style: 'font-size:.85rem;color:var(--muted)', text: checked }) : null
       ]));
     });
   }
@@ -71,8 +75,12 @@
     if (!res.data.length) { body.appendChild(el('tr', {}, [el('td', { colspan: '6', class: 'empty', text: 'Inga fakturor än.' })])); return; }
     res.data.forEach(function (inv) {
       var file = null;
-      if (inv.pdf_path) {
-        file = el('button', { class: 'btn small ghost', type: 'button', text: 'PDF', 'aria-label': 'Öppna faktura ' + inv.number + ' som PDF',
+      var label = 'Öppna faktura ' + inv.number + ' som PDF';
+      if (inv.source === 'accounted') {
+        file = el('button', { class: 'btn small ghost', type: 'button', text: 'PDF', 'aria-label': label,
+          onclick: function () { E.openPdf('accounted', { action: 'pdf', id: inv.id }, msg); } });
+      } else if (inv.pdf_path) {
+        file = el('button', { class: 'btn small ghost', type: 'button', text: 'PDF', 'aria-label': label,
           onclick: async function () {
             // Tidsbegränsad länk: filen ligger i privat lagring.
             var signed = await E.client.storage.from('invoices').createSignedUrl(inv.pdf_path, 60);
@@ -80,10 +88,14 @@
             window.location.assign(signed.data.signedUrl);
           } });
       }
+      var st = E.invoiceState(inv);
+      var amount = inv.total_inc_vat !== null && inv.total_inc_vat !== undefined ? inv.total_inc_vat : inv.amount_ex_vat;
       body.appendChild(el('tr', {}, [
-        el('td', { text: inv.number }), el('td', { text: E.date(inv.issued_on) }), el('td', { text: inv.description || '' }),
-        el('td', { class: 'r', text: E.money(inv.amount_ex_vat) }),
-        el('td', { class: 'r' }, [inv.paid ? E.pill('betald', 'Betald') : E.pill('obetald', 'Obetald')]),
+        el('td', { text: inv.number }),
+        el('td', { text: E.date(inv.issued_on) + (inv.due_date ? ', förfaller ' + E.date(inv.due_date) : '') }),
+        el('td', { text: inv.description || '' }),
+        el('td', { class: 'r nw', text: E.money(amount) }),
+        el('td', { class: 'r' }, [E.pill(st.kind, st.text)]),
         el('td', { class: 'r' }, [file])
       ]));
     });
