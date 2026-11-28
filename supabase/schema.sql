@@ -1,5 +1,5 @@
 -- EM-IT kundportal: databas och åtkomstregler
--- Körs en gång i Supabase (SQL Editor) på ett nytt, tomt projekt.
+-- Redan körd i Supabase-projektet "em-it". Behövs bara om databasen ska byggas upp på nytt.
 
 -- ---------- Typer
 create type public.app_role as enum ('admin', 'customer');
@@ -114,7 +114,7 @@ create trigger on_auth_user_created
   for each row execute function public.handle_new_user();
 
 create or replace function public.touch_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public as $$
 begin
   new.updated_at = now();
   return new;
@@ -211,3 +211,30 @@ create policy invoices_files_update on storage.objects for update to authenticat
   with check (bucket_id = 'invoices' and public.is_admin());
 create policy invoices_files_delete on storage.objects for delete to authenticated
   using (bucket_id = 'invoices' and public.is_admin());
+
+-- ---------- Hjälpfunktionerna ska inte kunna anropas av utloggade besökare
+revoke execute on function public.has_role(uuid, public.app_role) from public, anon;
+revoke execute on function public.is_admin() from public, anon;
+revoke execute on function public.current_company_id() from public, anon;
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+grant execute on function public.has_role(uuid, public.app_role) to authenticated;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.current_company_id() to authenticated;
+
+-- ---------- Flytta hjälpfunktionerna till ett schema som API:et inte exponerar,
+-- så att de inte går att anropa via /rest/v1/rpc. Reglerna ovan pekar automatiskt om.
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
+alter function public.has_role(uuid, public.app_role) set schema private;
+alter function public.is_admin() set schema private;
+alter function public.current_company_id() set schema private;
+alter function public.handle_new_user() set schema private;
+
+create or replace function private.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select private.has_role(auth.uid(), 'admin');
+$$;
+revoke execute on function private.is_admin() from public, anon;
+grant execute on function private.is_admin() to authenticated;
