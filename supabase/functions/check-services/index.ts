@@ -116,36 +116,15 @@ async function checkDomain(host: string, current: string | null): Promise<Result
   return { status: "ok", renews_on: date, check_message: `${domain} är registrerad` };
 }
 
-// Senaste certifikatets slutdatum, från de offentliga certifikatloggarna (crt.sh).
-async function certExpiry(host: string): Promise<string | null> {
-  try {
-    const r = await timedFetch(`https://crt.sh/?q=${encodeURIComponent(host)}&output=json&exclude=expired&deduplicate=Y`, 20000);
-    if (!r.ok) { await r.body?.cancel(); return null; }
-    const rows: { name_value?: string; not_after?: string }[] = await r.json();
-    const parent = host.split(".").slice(1).join(".");
-    const names = new Set([host, `*.${parent}`]);
-    let best: string | null = null;
-    for (const row of rows) {
-      const covers = (row.name_value ?? "").split("\n").some((n) => names.has(n.trim().toLowerCase()));
-      if (covers && row.not_after && (!best || row.not_after > best)) best = row.not_after;
-    }
-    return best ? `${best}Z`.replace(/Z+$/, "Z") : null;
-  } catch {
-    return null;
-  }
-}
-
-async function checkSsl(host: string, current: string | null): Promise<Result> {
+// Certifikatets slutdatum går inte att läsa från en serverfunktion, och de offentliga
+// certifikatloggarna släpar efter. Kontrollen visar därför bara om sidan går att öppna säkert nu.
+// Certifikat från Let's Encrypt och Google förnyas automatiskt av webbhotellet.
+async function checkSsl(host: string): Promise<Result> {
   const site = await checkWebsite(host);
   if (site.status === "nere") {
-    return { status: "nere", renews_on: current, check_message: site.check_message.startsWith("Certifikatfel") ? site.check_message : "Kunde inte kontrollera certifikatet, sidan svarar inte" };
+    return { status: "nere", renews_on: null, check_message: site.check_message.startsWith("Certifikatfel") ? site.check_message : "Kunde inte kontrollera certifikatet, sidan svarar inte" };
   }
-  const exp = await certExpiry(host);
-  if (!exp) return { status: "ok", renews_on: current, check_message: "Certifikatet är giltigt" };
-  const days = daysUntil(exp);
-  const date = exp.slice(0, 10);
-  if (days <= 7) return { status: "varning", renews_on: date, check_message: `Certifikatet går ut om ${days} dagar` };
-  return { status: "ok", renews_on: date, check_message: "Certifikatet är giltigt och förnyas automatiskt" };
+  return { status: "ok", renews_on: null, check_message: "Certifikatet är giltigt och förnyas automatiskt" };
 }
 
 Deno.serve(async (req) => {
@@ -172,7 +151,7 @@ Deno.serve(async (req) => {
     if (!host) r = { check_message: "Namnet är ingen domän, så det kan inte kontrolleras automatiskt" };
     else if (s.kind === "hemsida") r = await checkWebsite(host);
     else if (s.kind === "doman") r = await checkDomain(host, s.renews_on);
-    else r = await checkSsl(host, s.renews_on);
+    else r = await checkSsl(host);
 
     const update: Record<string, unknown> = { checked_at: new Date().toISOString(), check_message: r.check_message };
     if (r.status) update.status = r.status;
