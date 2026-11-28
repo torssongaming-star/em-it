@@ -238,3 +238,55 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 revoke execute on function private.is_admin() from public, anon;
 grant execute on function private.is_admin() to authenticated;
+
+-- ---------- Koppling till Accounted och automatiska driftkontroller
+alter table public.companies add column accounted_customer_id text unique;
+
+alter table public.invoices
+  add column source text not null default 'manual' check (source in ('manual', 'accounted')),
+  add column external_id text unique,
+  add column due_date date,
+  add column status text,
+  add column total_inc_vat numeric(12, 2),
+  add column remaining numeric(12, 2),
+  add column currency text not null default 'SEK',
+  add column synced_at timestamptz;
+
+alter table public.services
+  add column auto_check boolean not null default true,
+  add column checked_at timestamptz,
+  add column check_message text;
+
+-- Hemlig nyckel som schemalagda körningar skickar med till serverfunktionerna.
+create table private.settings (key text primary key, value text not null);
+revoke all on private.settings from public, anon, authenticated;
+insert into private.settings (key, value)
+values ('cron_secret', encode(extensions.gen_random_bytes(32), 'hex'));
+
+create or replace function public.verify_cron_secret(_secret text)
+returns boolean language sql stable security definer set search_path = private as $$
+  select exists (select 1 from private.settings where key = 'cron_secret' and value = _secret);
+$$;
+revoke execute on function public.verify_cron_secret(text) from public, anon, authenticated;
+grant execute on function public.verify_cron_secret(text) to service_role;
+
+-- ---------- Schemaläggning
+create extension if not exists pg_net with schema extensions;
+create extension if not exists pg_cron;
+
+create or replace function private.call_function(_path text)
+returns bigint language sql security definer set search_path = private, extensions as $$
+  select net.http_post(
+    url := 'https://eafgstgqpsrtwwdewbsq.supabase.co/functions/v1/' || _path,
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-cron-secret', (select value from private.settings where key = 'cron_secret')
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000
+  );
+$$;
+revoke execute on function private.call_function(text) from public, anon, authenticated;
+
+select cron.schedule('emit-check-services', '17 * * * *', $$select private.call_function('check-services')$$);
+select cron.schedule('emit-accounted-sync', '41 */2 * * *', $$select private.call_function('accounted?action=sync')$$);
