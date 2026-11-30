@@ -1,7 +1,7 @@
 :root{--dark:#B4472A;--dark2:#9C3B21;--on-dark:#FFFFFF;--on-dark-muted:#FFE9DD;--accent:#FFF1D6;--accent-ink:#2B1D17;--ink:#2B1D17;--ground:#FBF5EA;--line:#E6DFD2;--muted:#4A5560;--text2:#3A4650}
 *{box-sizing:border-box}
 body{margin:0;font-family:Inter,system-ui,sans-serif;font-size:16px;line-height:1.5;color:var(--ink);background:var(--ground)}
-h1,h2,h3{font-family:'Space Grotesk',sans-serif;margin:0}
+h1,h2,h3{font-family:'Source Serif 4',Georgia,serif;margin:0}
 h1{font-weight:700;font-size:clamp(1.8rem,3.5vw,2.4rem);letter-spacing:-0.02em}
 h2{font-weight:600;font-size:1.4rem}
 h3{font-weight:600;font-size:1.1rem}
@@ -9,7 +9,7 @@ p{margin:0}
 a{color:var(--ink)}
 .bar{background:var(--dark);color:var(--on-dark)}
 .bar-in{max-width:1160px;margin:0 auto;padding:16px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
-.brand{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:22px;display:flex;align-items:center;gap:10px;color:var(--on-dark);text-decoration:none}
+.brand{font-family:'Source Serif 4',Georgia,serif;font-weight:700;font-size:22px;display:flex;align-items:center;gap:10px;color:var(--on-dark);text-decoration:none}
 .brand i{width:12px;height:12px;border-radius:50%;background:var(--accent);display:inline-block}
 .brand small{font-family:Inter,sans-serif;font-weight:500;font-size:.95rem;color:var(--on-dark-muted)}
 .bar-right{display:flex;flex-wrap:wrap;align-items:center;gap:16px;font-weight:500}
@@ -23,7 +23,7 @@ main.narrow{max-width:520px}
 .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:16px}
 .stat{flex:1 1 260px;min-width:0;gap:8px;padding:24px}
 .stat .k{color:var(--muted);font-weight:600;font-size:.92rem}
-.stat .v{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:1.4rem;display:flex;align-items:center;gap:10px}
+.stat .v{font-family:'Source Serif 4',Georgia,serif;font-weight:600;font-size:1.4rem;display:flex;align-items:center;gap:10px}
 .stat .d{color:var(--text2);font-size:.95rem}
 .dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
 .dot-ok{background:#1E7A46}.dot-varning{background:#B36B00}.dot-nere{background:#B3261E}
