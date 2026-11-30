@@ -71,6 +71,19 @@
 
   document.querySelectorAll('[data-year]').forEach(function (el) { el.textContent = String(new Date().getFullYear()); });
 
+  // Kampanjinnehåll visas bara under kampanjen, och ett meddelande visas när den är slut.
+  var today = new Date().toISOString().slice(0, 10);
+  document.querySelectorAll('[data-visa-till]').forEach(function (el) { if (today > el.getAttribute('data-visa-till')) el.hidden = true; });
+  document.querySelectorAll('[data-visa-efter]').forEach(function (el) { el.hidden = !(today > el.getAttribute('data-visa-efter')); });
+
+  // Varifrån besökaren kom (t.ex. ?utm_source=google). Sparas bara i den här fliken, inga kakor.
+  var source = '';
+  try {
+    var fromUrl = new URLSearchParams(window.location.search).get('utm_source');
+    if (fromUrl) sessionStorage.setItem('emit_kalla', fromUrl);
+    source = (fromUrl || sessionStorage.getItem('emit_kalla') || '').toLowerCase().replace(/[^a-z0-9åäö-]/g, '').slice(0, 20);
+  } catch (err) { source = ''; }
+
   // Kontaktformuläret sparar förfrågan i databasen.
   var form = document.getElementById('kontaktform');
   if (!form) return;
@@ -109,6 +122,14 @@
   trap.style.cssText = 'position:absolute;left:-9999px;width:1px;height:1px;opacity:0';
   form.appendChild(trap);
 
+  // Förfrågningar från kampanjsidan och från annonser märks, så att de syns i adminen.
+  function topicFor(value) {
+    var t = value;
+    if (form.hasAttribute('data-kampanj')) t += ' – kampanj';
+    if (source) t += ' (' + source + ')';
+    return t.slice(0, 100);
+  }
+
   form.addEventListener('submit', async function (e) {
     e.preventDefault();
     var f = form.elements;
@@ -122,7 +143,7 @@
       if (!client) throw new Error('Ingen databaskoppling');
       res = await client.from('contact_requests').insert({
         name: f.namn.value.trim(), company: f.foretag.value.trim() || null, contact: f.kontakt.value.trim(),
-        topic: f.amne.value, message: f.meddelande.value.trim() || null
+        topic: topicFor(f.amne.value), message: f.meddelande.value.trim() || null
       });
     } catch (err) {
       res = { error: err };

@@ -347,6 +347,25 @@ a.link-arrow:hover svg,.service-card:hover .link-arrow svg{transform:translateX(
 .prose-block{max-width:760px;display:grid;gap:16px;color:var(--ink-2);font-size:1.08rem}
 .prose-block h2{color:var(--ink);font-size:clamp(1.8rem,3vw,2.4rem)}
 
+/* Kampanj */
+[hidden]{display:none !important}
+.promo-bar{background:var(--accent);color:var(--ink);font-size:.92rem;font-weight:600;text-align:center}
+.promo-bar a{display:block;padding:10px var(--gutter);color:inherit;text-decoration:none}
+.promo-bar a:hover span{text-decoration:underline;text-underline-offset:3px}
+.promo-bar .promo-short{display:none}
+.offer-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+.old-price{font-family:var(--serif);font-size:1.5rem;color:var(--muted)}
+.old-price s{text-decoration-thickness:2px}
+.offer-note{padding:12px 14px;border-radius:var(--r-s);background:var(--terra-tint);color:var(--ink-2);font-size:.92rem}
+.terms{list-style:none;display:grid;gap:10px;color:var(--ink-2)}
+.terms li{display:flex;gap:10px}
+.terms li::before{content:"";flex:none;width:20px;height:20px;margin-top:3px;background:var(--check-terra) center/contain no-repeat}
+.ended{padding:16px 20px;border-radius:var(--r);background:var(--accent);color:var(--ink);font-weight:600}
+@media (max-width:640px){
+  .promo-bar .promo-long{display:none}
+  .promo-bar .promo-short{display:inline}
+}
+
 /* Mjuk inglidning när man skrollar */
 .js .reveal{opacity:0;transform:translateY(18px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
 .js .reveal.is-in{opacity:1;transform:none}
