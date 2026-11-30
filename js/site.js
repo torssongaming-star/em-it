@@ -76,12 +76,10 @@
   document.querySelectorAll('[data-visa-till]').forEach(function (el) { if (today > el.getAttribute('data-visa-till')) el.hidden = true; });
   document.querySelectorAll('[data-visa-efter]').forEach(function (el) { el.hidden = !(today > el.getAttribute('data-visa-efter')); });
 
-  // Varifrån besökaren kom (t.ex. ?utm_source=google). Sparas bara i den här fliken, inga kakor.
+  // Varifrån besökaren kom (t.ex. ?utm_source=google). Läses bara från adressen, inget sparas i webbläsaren.
   var source = '';
   try {
-    var fromUrl = new URLSearchParams(window.location.search).get('utm_source');
-    if (fromUrl) sessionStorage.setItem('emit_kalla', fromUrl);
-    source = (fromUrl || sessionStorage.getItem('emit_kalla') || '').toLowerCase().replace(/[^a-z0-9åäö-]/g, '').slice(0, 20);
+    source = (new URLSearchParams(window.location.search).get('utm_source') || '').toLowerCase().replace(/[^a-z0-9åäö-]/g, '').slice(0, 20);
   } catch (err) { source = ''; }
 
   // Kontaktformuläret sparar förfrågan i databasen.
