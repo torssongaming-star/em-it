@@ -76,23 +76,51 @@
   if (!form) return;
   var status = document.getElementById('form-status');
   function say(text) { if (status) status.textContent = text; }
+
+  // Databaskopplingen är stor, så den laddas först när någon börjar fylla i formuläret.
+  // Det gör att sidan laddar snabbare för alla andra.
+  var clientPromise = null;
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = function () { reject(new Error('Kunde inte ladda ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function getClient() {
+    if (window.EMIT && window.EMIT.client) return Promise.resolve(window.EMIT.client);
+    if (!clientPromise) {
+      clientPromise = loadScript('/js/vendor/supabase.js')
+        .then(function () { return loadScript('/js/config.js'); })
+        .then(function () { return loadScript('/js/app.js'); })
+        .then(function () { return window.EMIT && window.EMIT.client; })
+        .catch(function (err) { clientPromise = null; throw err; });
+    }
+    return clientPromise;
+  }
+  form.addEventListener('focusin', function () { getClient().catch(function () {}); });
+
   // Dolt fält som bara robotar fyller i.
   var trap = document.createElement('input');
   trap.type = 'text'; trap.name = 'website'; trap.tabIndex = -1; trap.autocomplete = 'off';
   trap.setAttribute('aria-hidden', 'true');
   trap.style.cssText = 'position:absolute;left:-9999px;width:1px;height:1px;opacity:0';
   form.appendChild(trap);
+
   form.addEventListener('submit', async function (e) {
     e.preventDefault();
-    var E = window.EMIT, f = form.elements;
-    if (!E || !E.client) { say('Formuläret är inte kopplat än, så inget har skickats. Ring eller mejla oss så länge.'); return; }
+    var f = form.elements;
     if (trap.value) { form.reset(); say('Tack! Vi har tagit emot er förfrågan och hör av oss.'); return; }
     var btn = form.querySelector('button[type="submit"]');
     btn.disabled = true;
     say('Skickar …');
     var res;
     try {
-      res = await E.client.from('contact_requests').insert({
+      var client = await getClient();
+      if (!client) throw new Error('Ingen databaskoppling');
+      res = await client.from('contact_requests').insert({
         name: f.namn.value.trim(), company: f.foretag.value.trim() || null, contact: f.kontakt.value.trim(),
         topic: f.amne.value, message: f.meddelande.value.trim() || null
       });

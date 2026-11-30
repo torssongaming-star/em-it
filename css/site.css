@@ -307,6 +307,46 @@ a.link-arrow:hover svg,.service-card:hover .link-arrow svg{transform:translateX(
 .footer-col p{padding:5px 0}
 .footer-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:56px;padding-top:24px;border-top:1px solid rgba(233,214,200,.18);font-size:.9rem}
 
+/* Undersidor: Hemsidor och IT-tjänster */
+.nav a[aria-current="page"]{background:rgba(255,255,255,.16)}
+.crumbs{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px;font-size:.92rem;color:var(--peach)}
+.crumbs li{display:flex;align-items:center;gap:8px}
+.crumbs li+li::before{content:"/";opacity:.6}
+.crumbs a{color:#fff;text-underline-offset:3px}
+.page-hero .hero-in{grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);padding-top:clamp(32px,4.5vw,56px);padding-bottom:clamp(56px,7vw,88px)}
+.page-hero h1{font-size:clamp(2.4rem,4.6vw,3.9rem)}
+.hero-card{display:grid;gap:16px;padding:clamp(24px,3vw,36px);border-radius:var(--r-l);background:#fff;color:var(--ink);box-shadow:0 30px 60px rgba(43,29,23,.3)}
+.hero-card h2{font-size:1.45rem}
+.hero-card .price{font-size:2.8rem}
+.hero-card .card-row{display:grid;gap:4px;padding-top:14px;border-top:1px solid var(--line)}
+.hero-card .card-row:first-of-type{padding-top:0;border-top:0}
+.hero-card .card-row p{color:var(--ink-2)}
+.hero-card .card-note{font-size:.9rem;color:var(--muted)}
+.hero-card .badge{justify-self:start}
+.hero-card .btn{width:100%}
+.feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.feature{display:grid;gap:12px;align-content:start;padding:32px;border-radius:var(--r);background:var(--paper);border:1px solid var(--line)}
+.feature h3{margin-top:6px;font-size:1.35rem}
+.feature p{color:var(--ink-2)}
+.mini-cases{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.mini-case{display:grid;gap:12px;align-content:start;color:var(--ink);text-decoration:none}
+.mini-case .shot{overflow:hidden;border-radius:var(--r);border:1px solid var(--line);background:#fff;box-shadow:0 10px 26px rgba(43,29,23,.10);transition:transform .25s}
+.mini-case:hover .shot{transform:translateY(-4px)}
+.mini-case img{width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top}
+.mini-case h3{font-size:1.3rem}
+.mini-case p{color:var(--ink-2);font-size:.96rem}
+.mini-case .link-arrow{min-height:0}
+.detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.detail{display:grid;gap:14px;align-content:start;padding:32px;border-radius:var(--r-l);background:var(--paper);border:1px solid var(--line)}
+.detail h3{font-size:1.45rem}
+.detail>p{color:var(--ink-2)}
+.detail ul{list-style:none;display:grid;gap:10px;color:var(--ink-2)}
+.detail li{display:flex;gap:10px}
+.detail li::before{content:"";flex:none;width:20px;height:20px;margin-top:3px;background:var(--check-terra) center/contain no-repeat}
+.more{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:28px}
+.prose-block{max-width:760px;display:grid;gap:16px;color:var(--ink-2);font-size:1.08rem}
+.prose-block h2{color:var(--ink);font-size:clamp(1.8rem,3vw,2.4rem)}
+
 /* Mjuk inglidning när man skrollar */
 .js .reveal{opacity:0;transform:translateY(18px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
 .js .reveal.is-in{opacity:1;transform:none}
@@ -364,4 +404,17 @@ a.link-arrow:hover svg,.service-card:hover .link-arrow svg{transform:translateX(
 }
 @media (max-width:400px){
   .people{grid-template-columns:1fr}
+}
+@media (max-width:1024px){
+  .page-hero .hero-in{grid-template-columns:1fr}
+  .hero-card{max-width:560px}
+  .mini-cases{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .feature-grid,.detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  .feature-grid,.detail-grid{grid-template-columns:1fr}
+  .feature,.detail{padding:26px 22px}
+}
+@media (max-width:480px){
+  .mini-cases{grid-template-columns:1fr}
 }
