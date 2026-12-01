@@ -124,7 +124,61 @@ window.EMIT = (function () {
   }
   function pill(kind, text) { return el('span', { class: 'pill pill-' + kind, text: text }); }
 
+  // Datum och tid i klartext: "i dag 14:05", "i går 09:12" eller "3 dec. 14:05".
+  function when(v) {
+    if (!v) return '';
+    var d = new Date(v);
+    if (isNaN(d)) return '';
+    var now = new Date();
+    var diff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) -
+      new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    var time = d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+    if (diff === 0) return 'i dag ' + time;
+    if (diff === 1) return 'i går ' + time;
+    var opts = { day: 'numeric', month: 'short' };
+    if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+    return d.toLocaleDateString('sv-SE', opts) + ' ' + time;
+  }
+
+  // Vem på EM-IT som skrev, med foto när vi känner igen förnamnet.
+  function staffPerson(name) {
+    var n = (name || '').trim();
+    if (!n || n.indexOf('@') !== -1) return { name: 'EM-IT', img: null };
+    var first = n.split(/\s+/)[0];
+    var img = /^emmelinn$/i.test(first) ? '/images/emmelinn-96.webp' : (/^emil$/i.test(first) ? '/images/emil-96.webp' : null);
+    return { name: first + ' på EM-IT', img: img };
+  }
+
+  // Ett meddelande i en ärendetråd. I admin visas kundens namn eller e-post, på Mina sidor "Ni".
+  function messageItem(m, admin) {
+    var staff = m.from_staff;
+    var who, face = null;
+    if (staff) {
+      var p = staffPerson(m.author_name);
+      who = p.name;
+      face = p.img ? el('img', { src: p.img, alt: '', width: '48', height: '48' }) : el('span', { class: 'msg-mark', 'aria-hidden': 'true' });
+    } else if (admin) {
+      who = m.author_name || 'Kunden';
+    } else {
+      who = m.author_name || 'Ni';
+    }
+    return el('li', { class: 'msg ' + (m.internal ? 'msg-internal' : (staff ? 'msg-staff' : 'msg-cust')) }, [
+      el('div', { class: 'msg-head' }, [face, el('strong', { text: m.internal ? 'Intern anteckning, ' + who : who }),
+        el('span', { class: 'msg-time', text: when(m.created_at) })]),
+      el('p', { class: 'msg-body', text: m.body })
+    ]);
+  }
+
+  // Ett öppet ärende väntar på oss om kunden skrev sist, eller om ingen på EM-IT har svarat än.
+  function waitingForUs(ticket, messages) {
+    if (ticket.status === 'klart') return false;
+    var pub = messages.filter(function (m) { return m.ticket_id === ticket.id && !m.internal; });
+    if (!pub.length) return ticket.status === 'mottaget';
+    return !pub[pub.length - 1].from_staff;
+  }
+
   return { configured: configured, client: client, el: el, clear: clear, date: date, money: money,
     notice: notice, requireSession: requireSession, loadMe: loadMe, signOut: signOut, LABELS: LABELS, pill: pill,
-    callFunction: callFunction, openPdf: openPdf, invoiceState: invoiceState };
+    callFunction: callFunction, openPdf: openPdf, invoiceState: invoiceState, when: when,
+    messageItem: messageItem, waitingForUs: waitingForUs };
 })();

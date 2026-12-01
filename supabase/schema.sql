@@ -290,3 +290,118 @@ revoke execute on function private.call_function(text) from public, anon, authen
 
 select cron.schedule('emit-check-services', '17 * * * *', $$select private.call_function('check-services')$$);
 select cron.schedule('emit-accounted-sync', '41 */2 * * *', $$select private.call_function('accounted?action=sync')$$);
+
+-- ---------- Kundportal 2 (december 2026): svar på ärenden, avtal, arbetslogg, kontaktuppgifter, status på förfrågningar
+alter table public.companies
+  add column contact_name text check (contact_name is null or char_length(contact_name) <= 200),
+  add column phone text check (phone is null or char_length(phone) <= 40),
+  add column email text check (email is null or char_length(email) <= 200),
+  add column address text check (address is null or char_length(address) <= 300),
+  add column website text check (website is null or char_length(website) <= 200);
+
+create policy profiles_same_company on public.profiles for select to authenticated
+  using (company_id is not null and company_id = private.current_company_id());
+
+create table public.agreements (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies (id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 200),
+  monthly_price numeric(10, 2) check (monthly_price is null or monthly_price >= 0),
+  starts_on date,
+  includes text check (includes is null or char_length(includes) <= 2000),
+  note text check (note is null or char_length(note) <= 1000),
+  created_at timestamptz not null default now()
+);
+create index on public.agreements (company_id);
+
+create table public.company_events (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 200),
+  body text check (body is null or char_length(body) <= 4000),
+  visible boolean not null default true,
+  happened_on date not null default current_date,
+  created_by uuid default auth.uid() references auth.users (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index on public.company_events (company_id, happened_on desc);
+
+create table public.ticket_messages (
+  id uuid primary key default gen_random_uuid(),
+  ticket_id uuid not null references public.tickets (id) on delete cascade,
+  company_id uuid not null references public.companies (id) on delete cascade,
+  author_id uuid default auth.uid() references auth.users (id) on delete set null,
+  author_name text,
+  from_staff boolean not null default false,
+  internal boolean not null default false,
+  body text not null check (char_length(body) between 1 and 4000),
+  created_at timestamptz not null default now()
+);
+create index on public.ticket_messages (ticket_id, created_at);
+create index on public.ticket_messages (company_id);
+
+-- Företag, avsändare och namn sätts av databasen, inte av det som skickas in.
+create or replace function private.prepare_ticket_message()
+returns trigger language plpgsql security definer set search_path = public, private as $$
+begin
+  select t.company_id into new.company_id from public.tickets t where t.id = new.ticket_id;
+  new.author_id := auth.uid();
+  new.from_staff := coalesce(private.is_admin(), false);
+  if not new.from_staff then
+    new.internal := false;
+  end if;
+  select coalesce(nullif(p.full_name, ''), p.email) into new.author_name from public.profiles p where p.id = auth.uid();
+  new.created_at := now();
+  return new;
+end;
+$$;
+
+-- Ett svar flyttar upp ärendet, och ett svar från kunden öppnar ett avslutat ärende igen.
+create or replace function private.after_ticket_message()
+returns trigger language plpgsql security definer set search_path = public, private as $$
+begin
+  if new.internal then
+    return null;
+  end if;
+  update public.tickets
+     set updated_at = now(),
+         status = case when not new.from_staff and status = 'klart' then 'mottaget'::public.ticket_status else status end
+   where id = new.ticket_id;
+  return null;
+end;
+$$;
+revoke execute on function private.prepare_ticket_message() from public, anon, authenticated;
+revoke execute on function private.after_ticket_message() from public, anon, authenticated;
+create trigger ticket_messages_prepare before insert on public.ticket_messages
+  for each row execute function private.prepare_ticket_message();
+create trigger ticket_messages_after after insert on public.ticket_messages
+  for each row execute function private.after_ticket_message();
+
+grant select, insert, update, delete on public.agreements, public.company_events, public.ticket_messages to authenticated;
+revoke all on public.agreements, public.company_events, public.ticket_messages from anon;
+alter table public.agreements enable row level security;
+alter table public.company_events enable row level security;
+alter table public.ticket_messages enable row level security;
+
+create policy agreements_select on public.agreements for select to authenticated
+  using (private.is_admin() or company_id = private.current_company_id());
+create policy agreements_admin on public.agreements for all to authenticated
+  using (private.is_admin()) with check (private.is_admin());
+create policy events_select on public.company_events for select to authenticated
+  using (private.is_admin() or (visible and company_id = private.current_company_id()));
+create policy events_admin on public.company_events for all to authenticated
+  using (private.is_admin()) with check (private.is_admin());
+create policy messages_select on public.ticket_messages for select to authenticated
+  using (private.is_admin() or (not internal and company_id = private.current_company_id()));
+create policy messages_insert on public.ticket_messages for insert to authenticated
+  with check (company_id = private.current_company_id() and author_id = auth.uid() and not from_staff and not internal);
+create policy messages_admin on public.ticket_messages for all to authenticated
+  using (private.is_admin()) with check (private.is_admin());
+
+alter table public.contact_requests
+  add column status text not null default 'ny' check (status in ('ny', 'kontaktad', 'offert', 'kund', 'avslutad')),
+  add column note text check (note is null or char_length(note) <= 2000);
+update public.contact_requests set status = 'avslutad' where handled;
+drop policy contact_insert on public.contact_requests;
+create policy contact_insert on public.contact_requests for insert to anon, authenticated
+  with check (handled = false and status = 'ny' and note is null);

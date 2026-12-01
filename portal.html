@@ -14,37 +14,81 @@
 <title>Mina sidor – EM-IT</title>
 </head>
 <body>
+<div id="preview" class="preview" hidden></div>
 <header class="bar"><div class="bar-in">
 <a class="brand" href="index.html"><i aria-hidden="true"></i>EM-IT <small>Mina sidor</small></a>
-<div class="bar-right"><span id="who"></span><a id="adminlink" class="link" href="admin.html" hidden>Admin</a><button id="logout" class="link" type="button">Logga ut</button></div>
+<div class="bar-right"><span id="who" class="who"></span><a id="adminlink" class="link" href="admin.html" hidden>Admin</a><button id="logout" class="link" type="button">Logga ut</button></div>
 </div></header>
-<main>
+<main class="portal">
 <div id="msg"></div>
-<div id="content" hidden style="display:flex;flex-direction:column;gap:32px">
-<div><h1>Hej! Så här ser det ut just nu.</h1><p id="summary" class="lead"></p></div>
-<section aria-label="Status" id="services" class="row"></section>
-<div class="cols">
-<section class="card">
-<div class="head"><h2>Ärenden och ändringar</h2><button id="newbtn" class="btn" type="button" aria-expanded="false">Nytt ärende</button></div>
+<div id="content" class="portal-in" hidden>
+
+<section class="hello" aria-labelledby="hello-title">
+<h1 id="hello-title">Hej!</h1>
+<p class="lead">Här ser ni hur er hemsida och IT mår, vad vi jobbar med och vad som ska betalas.</p>
+<div id="glance" class="glance"></div>
+</section>
+
+<div class="portal-grid">
+<div class="portal-main">
+
+<section id="drift" class="card" aria-labelledby="drift-title">
+<h2 id="drift-title">Er hemsida och drift</h2>
+<ul id="services" class="svc-list"></ul>
+</section>
+
+<section id="arenden" class="card" aria-labelledby="tickets-title">
+<div class="head"><h2 id="tickets-title">Ärenden och ändringar</h2><button id="newbtn" class="btn" type="button" aria-expanded="false" aria-controls="ticketform">Nytt ärende</button></div>
 <form id="ticketform" class="stack box" hidden>
-<div class="f"><label for="t-cat">Vad gäller det?</label><select id="t-cat" name="category"><option value="hemsida">Hemsida</option><option value="it">IT</option></select></div>
-<div class="f"><label for="t-title">Beskriv kort vad ni vill ha hjälp med</label><input id="t-title" name="title" type="text" maxlength="200" required></div>
+<div class="f"><label for="t-cat">Vad gäller det?</label><select id="t-cat" name="category"><option value="hemsida">Hemsidan</option><option value="it">IT, datorer eller nätverk</option></select></div>
+<div class="f"><label for="t-title">Vad vill ni ha hjälp med?</label><input id="t-title" name="title" type="text" maxlength="200" required placeholder="Till exempel: Byt öppettider på startsidan"></div>
 <div class="f"><label for="t-desc">Mer detaljer (valfritt)</label><textarea id="t-desc" name="description" rows="4" maxlength="4000"></textarea></div>
-<button class="btn" type="submit" style="align-self:flex-start">Skicka</button>
+<div class="row-actions"><button class="btn" type="submit">Skicka ärendet</button><button id="cancelticket" class="btn ghost" type="button">Avbryt</button></div>
 <div id="ticketmsg"></div>
 </form>
-<ul id="tickets" class="list"></ul>
+<div id="tickets" class="tickets"></div>
 </section>
-<section class="card">
-<h2>Fakturor</h2>
-<div class="scroll"><table>
-<thead><tr><th scope="col">Nr</th><th scope="col">Datum</th><th scope="col">Avser</th><th scope="col" class="r">Belopp</th><th scope="col" class="r">Status</th><th scope="col"><span style="position:absolute;left:-9999px">Fil</span></th></tr></thead>
-<tbody id="invoices"></tbody>
-</table></div>
-<p class="lead" style="font-size:.9rem">Belopp inklusive moms för fakturor från vårt fakturasystem, annars exklusive moms.</p>
+
+<section class="card" aria-labelledby="done-title">
+<h2 id="done-title">Det här har vi gjort</h2>
+<ol id="done" class="timeline"></ol>
+<button id="moredone" class="btn small ghost" type="button" hidden>Visa fler</button>
 </section>
+
 </div>
-<section class="help"><h2>Vill ni hellre prata med oss?</h2><p>Ring 070-846 91 39 eller mejla support@em-it.se.</p></section>
+<div class="portal-side">
+
+<section class="card" aria-labelledby="avtal-title">
+<h2 id="avtal-title">Ert avtal</h2>
+<div id="agreements"></div>
+</section>
+
+<section id="fakturor" class="card" aria-labelledby="inv-title">
+<h2 id="inv-title">Fakturor</h2>
+<ul id="invoices" class="inv-list"></ul>
+<button id="moreinv" class="btn small ghost" type="button" hidden>Visa alla fakturor</button>
+<p class="fine">Belopp inklusive moms för fakturor från vårt fakturasystem, annars exklusive moms.</p>
+</section>
+
+<section class="card" aria-labelledby="kontakt-title">
+<h2 id="kontakt-title">Er kontakt hos oss</h2>
+<ul class="people">
+<li><img src="/images/emil-96.webp" alt="" width="96" height="96"><span><strong>Emil Torsson</strong><span>IT och tekniken bakom hemsidorna</span></span></li>
+<li><img src="/images/emmelinn-96.webp" alt="" width="96" height="96"><span><strong>Emmelinn</strong><span>Hemsidor och försäljning</span></span></li>
+</ul>
+<p><a class="big-link" href="tel:+46708469139">070-846 91 39</a><br><a href="mailto:support@em-it.se">support@em-it.se</a></p>
+</section>
+
+<section class="card" aria-labelledby="org-title">
+<h2 id="org-title">Era uppgifter</h2>
+<dl id="orginfo" class="facts"></dl>
+<h3 class="sub">Har inloggning till Mina sidor</h3>
+<ul id="people" class="plain"></ul>
+<p class="fine">Stämmer något inte, eller vill ni att en kollega ska kunna logga in? Skriv ett ärende eller ring oss.</p>
+</section>
+
+</div>
+</div>
 </div>
 </main>
 <script src="js/vendor/supabase.js"></script>

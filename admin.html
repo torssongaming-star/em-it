@@ -16,51 +16,67 @@
 <body>
 <header class="bar"><div class="bar-in">
 <a class="brand" href="index.html"><i aria-hidden="true"></i>EM-IT <small>Admin</small></a>
-<div class="bar-right"><span id="who"></span><a class="link" href="portal.html">Mina sidor</a><button id="logout" class="link" type="button">Logga ut</button></div>
+<div class="bar-right"><span id="who" class="who"></span><a class="link" href="portal.html">Mina sidor</a><button id="logout" class="link" type="button">Logga ut</button></div>
 </div></header>
-<main>
-<div id="msg"></div>
-<div id="content" hidden style="display:flex;flex-direction:column;gap:24px">
-<h1>Admin</h1>
-<div class="tabs" role="tablist" aria-label="Avdelningar">
-<button type="button" role="tab" data-tab="requests" aria-selected="true">Förfrågningar</button>
-<button type="button" role="tab" data-tab="tickets" aria-selected="false">Ärenden</button>
-<button type="button" role="tab" data-tab="customers" aria-selected="false">Kunder</button>
-<button type="button" role="tab" data-tab="services" aria-selected="false">Drift</button>
-<button type="button" role="tab" data-tab="invoices" aria-selected="false">Fakturor</button>
+<main class="admin-main">
+<div id="msg" aria-live="polite"></div>
+<div id="content" class="admin" hidden>
+<nav class="tabs" aria-label="Admin">
+<a href="#oversikt" data-tab="oversikt">Översikt</a>
+<a href="#kunder" data-tab="kunder">Kunder</a>
+<a href="#arenden" data-tab="arenden">Ärenden<span id="c-arenden" class="count" title="Väntar på svar"></span></a>
+<a href="#forfragningar" data-tab="forfragningar">Förfrågningar<span id="c-forfragningar" class="count" title="Nya"></span></a>
+<a href="#drift" data-tab="drift">Drift</a>
+<a href="#fakturor" data-tab="fakturor">Fakturor</a>
+</nav>
+
+<!-- Översikt -->
+<div class="panel" data-panel="oversikt">
+<h1 tabindex="-1">Att göra</h1>
+<div id="glance" class="glance"></div>
+<section class="card"><h2>Det här väntar på dig</h2><ul id="todo" class="todo"></ul></section>
+<section id="mecard" class="card"></section>
 </div>
 
-<section class="card" data-panel="requests"><h2>Förfrågningar från startsidan</h2><ul id="requests" class="list"></ul></section>
-
-<section class="card" data-panel="tickets" hidden><h2>Ärenden</h2><ul id="tickets" class="list"></ul></section>
-
-<div data-panel="customers" hidden style="display:flex;flex-direction:column;gap:24px">
-<section class="card"><h2>Företag</h2>
+<!-- Kunder -->
+<div class="panel" data-panel="kunder" hidden>
+<div class="head"><h1 tabindex="-1">Kunder</h1>
+<div class="f search"><label for="q">Sök kund</label><input id="q" type="search" autocomplete="off" placeholder="Namn, kontaktperson eller org.nr"></div></div>
+<section class="card"><ul id="customers" class="cust-list"></ul></section>
+<section class="card"><h2>Lägg till en kund</h2>
 <form id="companyform" class="inline">
 <div class="f"><label for="c-name">Företagsnamn</label><input id="c-name" name="name" type="text" maxlength="200" required></div>
 <div class="f"><label for="c-org">Org.nr (valfritt)</label><input id="c-org" name="org_number" type="text" maxlength="20"></div>
 <button class="btn" type="submit">Lägg till</button>
-</form>
-<ul id="companies" class="list"></ul></section>
-<section class="card"><h2>Bjud in en kund</h2>
-<p class="lead">Kunden får ett mejl med en länk som loggar in direkt på Mina sidor.</p>
-<form id="inviteform" class="inline">
-<div class="f"><label for="u-email">E-postadress</label><input id="u-email" name="email" type="email" autocomplete="off" maxlength="200" required></div>
-<div class="f"><label for="u-name">Namn (valfritt)</label><input id="u-name" name="full_name" type="text" autocomplete="off" maxlength="200"></div>
-<div class="f"><label for="u-company">Företag</label><select id="u-company" name="company_id" required></select></div>
-<button class="btn" type="submit">Skicka inbjudan</button>
-</form>
-<div id="invitemsg"></div>
-</section>
-<section class="card"><h2>Användare</h2>
-<ul id="users" class="list"></ul></section>
+</form></section>
+<section class="card"><h2>Inloggningar utan företag</h2>
+<p class="lead">Någon som har loggat in men inte är kopplad till en kund ser ingenting på Mina sidor.</p>
+<ul id="loose" class="list"></ul></section>
 </div>
 
-<section class="card" data-panel="services" hidden>
-<div class="head"><h2>Drift och status</h2><button id="checknow" class="btn ghost" type="button">Kontrollera nu</button></div>
+<!-- Kundkort -->
+<div class="panel" data-panel="kund" hidden><div id="kund"></div></div>
+
+<!-- Ärenden -->
+<div class="panel" data-panel="arenden" hidden>
+<div class="head"><h1 tabindex="-1">Ärenden</h1>
+<div class="tabs" role="group" aria-label="Visa"><button type="button" data-filter="open" aria-pressed="true">Öppna</button><button type="button" data-filter="all" aria-pressed="false">Alla</button></div></div>
+<section class="card"><div id="tickets" class="tickets"></div></section>
+</div>
+
+<!-- Förfrågningar -->
+<div class="panel" data-panel="forfragningar" hidden>
+<h1 tabindex="-1">Förfrågningar från hemsidan</h1>
+<section class="card"><ul id="requests" class="list"></ul></section>
+</div>
+
+<!-- Drift -->
+<div class="panel" data-panel="drift" hidden>
+<section class="card">
+<div class="head"><h1 tabindex="-1">Drift och status</h1><button id="checknow" class="btn ghost" type="button">Kontrollera nu</button></div>
 <p class="lead">Hemsida, domän och SSL kontrolleras automatiskt varje timme. Ange domänen som namn, till exempel <strong>exempel.se</strong>. Noteringen syns för kunden.</p>
 <form id="serviceform" class="inline">
-<div class="f"><label for="s-company">Företag</label><select id="s-company" name="company_id" required></select></div>
+<div class="f"><label for="s-company">Kund</label><select id="s-company" name="company_id" required></select></div>
 <div class="f"><label for="s-kind">Typ</label><select id="s-kind" name="kind"><option value="hemsida">Hemsidan</option><option value="doman">Domän</option><option value="ssl">SSL</option><option value="backup">Säkerhetskopia</option><option value="annat">Övrigt</option></select></div>
 <div class="f"><label for="s-label">Namn, t.ex. domänen</label><input id="s-label" name="label" type="text" maxlength="200" required></div>
 <div class="f"><label for="s-detail">Notering (valfritt)</label><input id="s-detail" name="detail" type="text" maxlength="200"></div>
@@ -68,13 +84,16 @@
 <button class="btn" type="submit">Lägg till</button>
 </form>
 <ul id="services" class="list"></ul></section>
+</div>
 
-<section class="card" data-panel="invoices" hidden>
-<div class="head"><h2>Fakturor</h2><button id="syncnow" class="btn ghost" type="button">Hämta från Accounted</button></div>
+<!-- Fakturor -->
+<div class="panel" data-panel="fakturor" hidden>
+<section class="card">
+<div class="head"><h1 tabindex="-1">Fakturor</h1><button id="syncnow" class="btn ghost" type="button">Hämta från Accounted</button></div>
 <p id="accstatus" class="lead">Kontrollerar kopplingen till Accounted …</p>
 <details><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Lägg till en faktura för hand</summary>
 <form id="invoiceform" class="inline" style="margin-top:12px">
-<div class="f"><label for="i-company">Företag</label><select id="i-company" name="company_id" required></select></div>
+<div class="f"><label for="i-company">Kund</label><select id="i-company" name="company_id" required></select></div>
 <div class="f"><label for="i-number">Fakturanr</label><input id="i-number" name="number" type="text" maxlength="40" required></div>
 <div class="f"><label for="i-date">Datum</label><input id="i-date" name="issued_on" type="date" required></div>
 <div class="f"><label for="i-desc">Avser</label><input id="i-desc" name="description" type="text" maxlength="200"></div>
@@ -84,6 +103,8 @@
 </form>
 </details>
 <ul id="invoices" class="list"></ul></section>
+</div>
+
 </div>
 </main>
 <script src="js/vendor/supabase.js"></script>

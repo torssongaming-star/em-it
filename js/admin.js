@@ -1,9 +1,10 @@
+// Admin: kunder, ärenden, förfrågningar, drift och fakturor på ett ställe.
 (async function () {
   var E = window.EMIT, el = E.el, L = E.LABELS;
   var $ = function (id) { return document.getElementById(id); };
   var msg = $('msg');
   if (!E.client) {
-    E.notice(msg, 'Sidan är inte kopplad till någon databas än. Följ stegen i LÄS-MIG.md.', 'err');
+    E.notice(msg, 'Sidan är inte kopplad till någon databas.', 'err');
     return;
   }
   var session = await E.requireSession();
@@ -18,41 +19,89 @@
     return;
   }
   $('content').hidden = false;
-
   var db = E.client;
-  var companies = [];
-  var accCustomers = null; // null = inte hämtat, [] = ingen koppling eller inga kunder
 
+  // ---------- Data. Allt hämtas på en gång och ritas om efter ändringar; det är få kunder.
+  var D = { companies: [], profiles: [], roles: [], services: [], tickets: [], messages: [], agreements: [], events: [], invoices: [], requests: [] };
+  var Q = {
+    companies: function () { return db.from('companies').select('*').order('name'); },
+    profiles: function () { return db.from('profiles').select('*').order('email'); },
+    roles: function () { return db.from('user_roles').select('*'); },
+    services: function () { return db.from('services').select('*').order('kind'); },
+    tickets: function () { return db.from('tickets').select('*').order('created_at', { ascending: false }).limit(1000); },
+    messages: function () { return db.from('ticket_messages').select('*').order('created_at').limit(5000); },
+    agreements: function () { return db.from('agreements').select('*').order('created_at'); },
+    events: function () { return db.from('company_events').select('*').order('happened_on', { ascending: false }).order('created_at', { ascending: false }).limit(2000); },
+    invoices: function () { return db.from('invoices').select('*').order('issued_on', { ascending: false }).limit(1000); },
+    requests: function () { return db.from('contact_requests').select('*').order('created_at', { ascending: false }).limit(500); }
+  };
+  var NAMES = { companies: 'Kunderna', profiles: 'Inloggningarna', roles: 'Rollerna', services: 'Driftstatusen', tickets: 'Ärendena',
+    messages: 'Svaren', agreements: 'Avtalen', events: 'Arbetsloggen', invoices: 'Fakturorna', requests: 'Förfrågningarna' };
+  async function load(names) {
+    names = names || Object.keys(Q);
+    var res = await Promise.all(names.map(function (n) { return Q[n](); }));
+    var errs = [];
+    res.forEach(function (r, i) { if (r.error) errs.push(NAMES[names[i]]); else D[names[i]] = r.data || []; });
+    if (errs.length) E.notice(msg, errs.join(', ') + ' gick inte att läsa. Ladda om sidan om en stund.', 'err');
+  }
+  async function reload(names) { await load(names); render(); }
+
+  // ---------- Små hjälpare
   function ok(res, what) {
     if (res.error) {
       E.notice(msg, (what || 'Det gick inte att spara') + ': ' + res.error.message, 'err');
       return false;
     }
-    // Ta bort ett gammalt felmeddelande, men låt en bekräftelse stå kvar.
     if (msg.querySelector('.notice.err')) E.notice(msg, '');
     return true;
   }
-  function companyName(id) {
-    var c = companies.filter(function (x) { return x.id === id; })[0];
-    return c ? c.name : 'Okänt företag';
+  function done(text) { E.notice(msg, text, 'ok'); }
+  function company(id) { return D.companies.filter(function (c) { return c.id === id; })[0] || null; }
+  function companyName(id) { var c = company(id); return c ? c.name : 'Okänd kund'; }
+  function profile(id) { return D.profiles.filter(function (p) { return p.id === id; })[0] || null; }
+  function personName(p) { return p ? (p.full_name || p.email || 'Okänd') : null; }
+  function isAdminUser(id) { return D.roles.some(function (r) { return r.user_id === id && r.role === 'admin'; }); }
+  function byCompany(list, id) { return list.filter(function (x) { return x.company_id === id; }); }
+  function daysUntil(d) {
+    var t = new Date(); t.setHours(0, 0, 0, 0);
+    return Math.round((new Date(d + 'T00:00:00') - t) / 86400000);
   }
+  function unpaid(inv) { var k = E.invoiceState(inv).kind; return k === 'obetald' || k === 'nere'; }
+  function overdue(inv) { return E.invoiceState(inv).kind === 'nere'; }
+  function worst(services) {
+    if (!services.length) return 'ingen';
+    if (services.some(function (s) { return s.status === 'nere'; })) return 'nere';
+    if (services.some(function (s) { return s.status === 'varning'; })) return 'varning';
+    return 'ok';
+  }
+  var WORST = { ingen: 'inget upplagt', ok: 'allt fungerar', varning: 'behöver ses över', nere: 'något är nere' };
+  function n(count, one, many) { return count === 1 ? one : count + ' ' + many; }
+  function waiting() { return D.tickets.filter(function (t) { return E.waitingForUs(t, D.messages); }); }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
   function select(options, value, onchange, label) {
-    var s = el('select', { 'aria-label': label });
+    var s = el('select', { 'aria-label': label || null });
     options.forEach(function (o) { s.appendChild(el('option', { value: o[0], text: o[1] })); });
     s.value = value === null || value === undefined ? '' : value;
     if (onchange) s.addEventListener('change', function () { onchange(s.value); });
     return s;
   }
-  function field(label, input) {
+  function field(label, input, hint) {
     var id = 'e' + Math.random().toString(36).slice(2, 9);
     input.id = id;
-    return el('div', { class: 'f' }, [el('label', { for: id, text: label }), input]);
+    return el('div', { class: 'f' }, [el('label', { for: id, text: label }), input, hint ? el('span', { class: 'fine', text: hint }) : null]);
   }
   function input(type, value, attrs) {
     var i = el('input', Object.assign({ type: type }, attrs || {}));
     i.value = value === null || value === undefined ? '' : value;
     return i;
   }
+  function textarea(value, attrs) {
+    var t = el('textarea', Object.assign({ rows: '3' }, attrs || {}));
+    t.value = value || '';
+    return t;
+  }
+  function checkbox(checked) { var c = el('input', { type: 'checkbox' }); c.checked = !!checked; return c; }
   function button(text, onclick, cls, label) {
     return el('button', { class: 'btn small ' + (cls || 'ghost'), type: 'button', text: text, 'aria-label': label || null, onclick: onclick });
   }
@@ -71,7 +120,7 @@
     });
     return b;
   }
-  // Byter en rad i listan mot ett redigeringsformulär. save() returnerar true när det gick bra.
+  // Byter en rad i en lista mot ett redigeringsformulär. save() returnerar true när det gick bra.
   function editRow(li, fields, save) {
     var wrapper;
     var form = el('form', { class: 'edit' }, fields.concat([
@@ -84,95 +133,707 @@
       e.preventDefault();
       var b = form.querySelector('button[type="submit"]');
       b.disabled = true;
-      var done = await save();
+      var saved = await save();
       b.disabled = false;
-      if (done) wrapper.remove();
+      if (saved) wrapper.remove();
     });
     li.hidden = true;
     wrapper = el('li', {}, [form]);
     li.parentNode.insertBefore(wrapper, li.nextSibling);
-    var first = form.querySelector('input, select');
+    var first = form.querySelector('input, select, textarea');
     if (first) first.focus();
   }
-  function empty(list, text) { list.appendChild(el('li', {}, [el('p', { class: 'empty', text: text })])); }
+  function emptyItem(list, text) { list.appendChild(el('li', {}, [el('p', { class: 'empty', text: text })])); }
+  function card(title, children, extra) {
+    return el('section', { class: 'card' }, [el('div', { class: 'head' }, [el('h2', { text: title }), extra || null])].concat(children));
+  }
+  function tile(href, kind, label, value, detail) {
+    return el('a', { class: 'tile', href: href }, [
+      el('span', { class: 'tile-k', text: label }),
+      el('strong', { class: 'tile-v' }, [el('span', { class: 'dot dot-' + kind, 'aria-hidden': 'true' }), value]),
+      el('span', { class: 'tile-d', text: detail })
+    ]);
+  }
   function fillCompanySelect(sel) {
     var keep = sel.value;
     E.clear(sel);
-    sel.appendChild(el('option', { value: '', text: 'Välj företag' }));
-    companies.forEach(function (c) { sel.appendChild(el('option', { value: c.id, text: c.name })); });
+    sel.appendChild(el('option', { value: '', text: 'Välj kund' }));
+    D.companies.forEach(function (c) { sel.appendChild(el('option', { value: c.id, text: c.name })); });
     sel.value = keep;
   }
-  function when(v) {
-    if (!v) return '';
-    var d = new Date(v);
-    return d.toLocaleString('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  function contactLink(text) {
+    if (!text) return null;
+    if (text.indexOf('@') !== -1) return el('a', { href: 'mailto:' + text, text: text });
+    var digits = text.replace(/[^\d+]/g, '');
+    return digits.length >= 6 ? el('a', { href: 'tel:' + digits, text: text }) : el('span', { text: text });
   }
 
-  // ---------- Flikar
-  var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-tab]'));
-  tabs.forEach(function (t) {
-    t.addEventListener('click', function () {
-      tabs.forEach(function (x) { x.setAttribute('aria-selected', x === t ? 'true' : 'false'); });
-      document.querySelectorAll('[data-panel]').forEach(function (p) {
-        p.hidden = p.getAttribute('data-panel') !== t.getAttribute('data-tab');
-      });
+  // ---------- Navigering: #oversikt, #kunder, #kund/<id>, #arenden, #arenden/<ärende>, #forfragningar, #drift, #fakturor
+  var PANELS = ['oversikt', 'kunder', 'kund', 'arenden', 'forfragningar', 'drift', 'fakturor'];
+  var current = { tab: 'oversikt', id: null };
+  var routed = false;
+  var openTickets = {};
+  function route() {
+    var parts = decodeURIComponent(window.location.hash.replace(/^#/, '')).split('/');
+    var tab = PANELS.indexOf(parts[0]) !== -1 ? parts[0] : 'oversikt';
+    if (tab === 'kund' && !parts[1]) tab = 'kunder';
+    if (tab !== current.tab || (parts[1] || null) !== current.id) editingCompany = false;
+    current = { tab: tab, id: parts[1] || null };
+    if (tab === 'arenden' && current.id) { openTickets[current.id] = true; ticketFilter = 'all'; }
+    document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-panel') !== tab; });
+    var navTab = tab === 'kund' ? 'kunder' : tab;
+    document.querySelectorAll('nav.tabs a').forEach(function (a) {
+      if (a.getAttribute('data-tab') === navTab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
+    render();
+    if (routed) {
+      var h = document.querySelector('[data-panel="' + tab + '"] h1');
+      if (h) h.focus();
+      window.scrollTo(0, 0);
+    }
+    routed = true;
+  }
+  window.addEventListener('hashchange', route);
+
+  function render() {
+    renderCounts();
+    ['s-company', 'i-company'].forEach(function (id) { fillCompanySelect($(id)); });
+    if (current.tab === 'oversikt') renderOverview();
+    else if (current.tab === 'kunder') renderCustomers();
+    else if (current.tab === 'kund') renderCustomer(current.id);
+    else if (current.tab === 'arenden') renderAllTickets();
+    else if (current.tab === 'forfragningar') renderRequests();
+    else if (current.tab === 'drift') renderServices();
+    else if (current.tab === 'fakturor') renderInvoices();
+  }
+
+  function renderCounts() {
+    var w = waiting().length;
+    var r = D.requests.filter(function (x) { return x.status === 'ny'; }).length;
+    var aT = document.querySelector('nav.tabs a[data-tab="arenden"]');
+    var aR = document.querySelector('nav.tabs a[data-tab="forfragningar"]');
+    $('c-arenden').textContent = w ? String(w) : '';
+    $('c-forfragningar').textContent = r ? String(r) : '';
+    $('c-arenden').setAttribute('aria-hidden', 'true');
+    $('c-forfragningar').setAttribute('aria-hidden', 'true');
+    aT.setAttribute('aria-label', 'Ärenden' + (w ? ', ' + w + ' väntar på svar' : ''));
+    aR.setAttribute('aria-label', 'Förfrågningar' + (r ? ', ' + r + ' nya' : ''));
+  }
+
+  // ---------- Översikt: det som väntar på dig
+  function renderOverview() {
+    var g = $('glance');
+    E.clear(g);
+    var newReq = D.requests.filter(function (r) { return r.status === 'ny'; });
+    var wait = waiting();
+    var problems = D.services.filter(function (s) { return s.status !== 'ok'; });
+    // Domäner som snart går ut och som inte redan står med som ett driftproblem.
+    var expiring = D.services.filter(function (s) { return s.kind === 'doman' && s.status === 'ok' && s.renews_on && daysUntil(s.renews_on) <= 45; });
+    var od = D.invoices.filter(overdue);
+    var up = D.invoices.filter(unpaid);
+    var upSum = up.reduce(function (a, inv) { return a + Number(inv.remaining !== null && inv.remaining !== undefined ? inv.remaining : (inv.total_inc_vat !== null && inv.total_inc_vat !== undefined ? inv.total_inc_vat : inv.amount_ex_vat)); }, 0);
+
+    g.appendChild(tile('#forfragningar', newReq.length ? 'varning' : 'ok', 'Nya förfrågningar', String(newReq.length),
+      newReq.length ? 'Ring eller mejla tillbaka' : 'Inga nya just nu'));
+    g.appendChild(tile('#arenden', wait.length ? 'varning' : 'ok', 'Väntar på svar', String(wait.length),
+      wait.length ? 'Kunder som väntar på er' : 'Alla har fått svar'));
+    g.appendChild(tile('#drift', problems.some(function (s) { return s.status === 'nere'; }) ? 'nere' : (problems.length ? 'varning' : 'ok'),
+      'Drift', problems.length ? problems.length + ' att se över' : 'Allt fungerar', n(D.services.length, '1 tjänst kontrolleras', 'tjänster kontrolleras')));
+    g.appendChild(tile('#fakturor', od.length ? 'nere' : (up.length ? 'varning' : 'ok'), 'Fakturor',
+      od.length ? n(od.length, '1 förfallen', 'förfallna') : (up.length ? n(up.length, '1 obetald', 'obetalda') : 'Inget obetalt'), up.length ? E.money(upSum) + ' kvar att få in' : 'Allt är betalt'));
+
+    var list = $('todo');
+    E.clear(list);
+    function item(title, meta, href, action) {
+      list.appendChild(el('li', {}, [
+        el('div', {}, [el('span', { class: 't', text: title }), meta ? el('span', { class: 'm', text: meta }) : null]),
+        el('a', { class: 'btn small ghost', href: href, text: action })
+      ]));
+    }
+    newReq.forEach(function (r) {
+      item('Ny förfrågan från ' + r.name + (r.company ? ', ' + r.company : ''), [r.topic, E.when(r.created_at)].filter(Boolean).join(' · '), '#forfragningar', 'Öppna');
+    });
+    wait.forEach(function (t) {
+      var pub = D.messages.filter(function (m) { return m.ticket_id === t.id && !m.internal; });
+      var since = pub.length ? pub[pub.length - 1].created_at : t.created_at;
+      item(companyName(t.company_id) + ': ' + t.title, 'Väntar sedan ' + E.when(since), '#arenden/' + t.id, 'Svara');
+    });
+    problems.forEach(function (s) {
+      item(companyName(s.company_id) + ': ' + (L.kind[s.kind] || s.kind) + ' ' + s.label, s.check_message || (L.service[s.status] || s.status), '#kund/' + s.company_id, 'Kundkort');
+    });
+    expiring.forEach(function (s) {
+      var d = daysUntil(s.renews_on);
+      item(companyName(s.company_id) + ': ' + s.label + (d < 0 ? ' har gått ut' : ' går ut om ' + d + ' dagar'), 'Gäller till ' + E.date(s.renews_on), '#kund/' + s.company_id, 'Kundkort');
+    });
+    od.forEach(function (inv) {
+      item(companyName(inv.company_id) + ': faktura ' + inv.number + ' har förfallit', inv.due_date ? 'Förföll ' + E.date(inv.due_date) : null, '#fakturor', 'Fakturor');
+    });
+    D.companies.forEach(function (c) {
+      if (!byCompany(D.profiles, c.id).length) item(c.name + ' har ingen inloggning än', 'Bjud in någon så att de ser sin status och kan skicka ärenden', '#kund/' + c.id, 'Bjud in');
+    });
+    if (!list.children.length) emptyItem(list, 'Inget väntar på dig just nu.');
+    renderMe();
+  }
+
+  // Namnet som kunderna ser när du svarar ("Emil på EM-IT", med foto).
+  function renderMe() {
+    var box = $('mecard');
+    E.clear(box);
+    var p = profile(session.user.id);
+    var name = p && p.full_name ? p.full_name.trim() : '';
+    var nm = input('text', name, { maxlength: '200', autocomplete: 'name' });
+    var f = el('form', { class: 'inline' }, [field('Ditt namn', nm), el('button', { class: 'btn small', type: 'submit', text: 'Spara' })]);
+    f.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (!ok(await db.from('profiles').update({ full_name: nm.value.trim() || null }).eq('id', session.user.id))) return;
+      done('Sparat. Dina svar visas nu med ' + (nm.value.trim() ? 'ditt förnamn.' : 'bara EM-IT.'));
+      reload(['profiles']);
+    });
+    box.appendChild(el('h2', { text: 'Så ser kunderna dig' }));
+    box.appendChild(el('p', { class: 'lead', text: name
+      ? 'När du svarar på ett ärende står det "' + name.split(/\s+/)[0] + ' på EM-IT".'
+      : 'Inget namn är ifyllt, så dina svar visas som "EM-IT". Fyll i ditt namn så ser kunderna vem som svarar, med foto.' }));
+    box.appendChild(f);
+  }
+
+  // ---------- Kunder
+  function renderCustomers() {
+    var q = ($('q').value || '').trim().toLowerCase();
+    var list = $('customers');
+    E.clear(list);
+    if (!D.companies.length) emptyItem(list, 'Inga kunder än. Lägg till den första nedan.');
+    D.companies.filter(function (c) {
+      return !q || [c.name, c.contact_name, c.org_number, c.email, c.phone].join(' ').toLowerCase().indexOf(q) !== -1;
+    }).forEach(function (c) {
+      var tickets = byCompany(D.tickets, c.id);
+      var open = tickets.filter(function (t) { return t.status !== 'klart'; }).length;
+      var waits = tickets.filter(function (t) { return E.waitingForUs(t, D.messages); }).length;
+      var unp = byCompany(D.invoices, c.id).filter(unpaid).length;
+      var users = byCompany(D.profiles, c.id).length;
+      var agr = byCompany(D.agreements, c.id);
+      var w = worst(byCompany(D.services, c.id));
+      list.appendChild(el('li', { class: 'cust' }, [
+        el('div', {}, [
+          el('a', { class: 'cust-name', href: '#kund/' + c.id, text: c.name }),
+          el('div', { class: 'cust-meta' }, [
+            el('span', {}, [el('span', { class: 'dot dot-' + w, 'aria-hidden': 'true' }), 'Drift: ' + WORST[w]]),
+            el('span', { text: open ? n(open, '1 öppet ärende', 'öppna ärenden') + (waits ? ', ' + waits + ' väntar på svar' : '') : 'Inga öppna ärenden' }),
+            el('span', { text: unp ? n(unp, '1 obetald faktura', 'obetalda fakturor') : 'Inget obetalt' }),
+            el('span', { text: users ? (users === 1 ? '1 inloggning' : users + ' inloggningar') : 'Ingen inloggning' }),
+            el('span', { text: agr.length ? agr.map(function (a) { return a.name; }).join(', ') : 'Inget avtal inlagt' })
+          ])
+        ]),
+        el('a', { class: 'btn small ghost', href: '#kund/' + c.id, text: 'Öppna kundkort', 'aria-label': 'Öppna kundkort för ' + c.name })
+      ]));
+    });
+    if (D.companies.length && !list.children.length) emptyItem(list, 'Ingen kund matchar sökningen.');
+
+    var loose = $('loose');
+    E.clear(loose);
+    var opts = [['', 'Välj kund']].concat(D.companies.map(function (c) { return [c.id, c.name]; }));
+    D.profiles.filter(function (p) { return !p.company_id && !isAdminUser(p.id); }).forEach(function (p) {
+      loose.appendChild(el('li', {}, [
+        el('div', { class: 'main' }, [el('span', { class: 't', text: personName(p) }), el('span', { class: 'm', text: p.email || '' })]),
+        el('div', { class: 'act' }, [select(opts, '', async function (v) {
+          if (v && ok(await db.from('profiles').update({ company_id: v }).eq('id', p.id))) { done(personName(p) + ' är kopplad till ' + companyName(v) + '.'); reload(['profiles']); }
+        }, 'Koppla ' + personName(p) + ' till en kund')])
+      ]));
+    });
+    if (!loose.children.length) emptyItem(loose, 'Alla inloggningar är kopplade till en kund.');
+  }
+  $('q').addEventListener('input', renderCustomers);
+  $('companyform').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var f = e.target;
+    var res = await db.from('companies').insert({ name: f.elements.name.value.trim(), org_number: f.elements.org_number.value.trim() || null }).select('id').single();
+    if (!ok(res)) return;
+    f.reset();
+    await load(['companies']);
+    window.location.hash = '#kund/' + res.data.id;
   });
 
-  // ---------- Förfrågningar
-  async function loadRequests() {
-    var list = $('requests');
-    var res = await db.from('contact_requests').select('*').order('created_at', { ascending: false }).limit(200);
-    E.clear(list);
-    if (!ok(res, 'Förfrågningarna gick inte att läsa')) return;
-    if (!res.data.length) return empty(list, 'Inga förfrågningar än.');
-    res.data.forEach(function (r) {
+  // ---------- Kundkort
+  var editingCompany = false;
+  var TEMPLATES = [
+    { name: 'Hemsida som tjänst', price: 795, includes: 'Design och bygge\nHosting, domän och SSL\nÄndringar och uppdateringar\nSupport från samma två personer', note: 'Startavgift 7 995 kr.' },
+    { name: 'Hosting och drift', price: 595, includes: 'Hosting, SSL och uppdateringar\nNågon att ringa när något krånglar', note: null },
+    { name: 'Serviceavtal IT', price: 1995, includes: 'Löpande skötsel av nätverk, datorer och servrar\nUpp till fem användare\nSamma person varje gång', note: 'Därefter 395 kr per användare och månad.' }
+  ];
+
+  function renderCustomer(id) {
+    var box = $('kund');
+    E.clear(box);
+    var c = company(id);
+    if (!c) {
+      box.appendChild(el('h1', { tabindex: '-1', text: 'Kunden finns inte' }));
+      box.appendChild(el('p', { class: 'lead', text: 'Den kan ha tagits bort.' }));
+      box.appendChild(el('a', { class: 'back', href: '#kunder', text: 'Till alla kunder' }));
+      return;
+    }
+    box.appendChild(el('div', { class: 'kund-head' }, [
+      el('div', {}, [el('a', { class: 'back', href: '#kunder', text: '← Alla kunder' }), el('h1', { tabindex: '-1', text: c.name })]),
+      el('div', { class: 'row-actions' }, [
+        el('a', { class: 'btn ghost', href: 'portal.html?kund=' + encodeURIComponent(c.id), target: '_blank', rel: 'noopener', text: 'Visa som kunden' })
+      ])
+    ]));
+    var grid = el('div', { class: 'kund-grid' });
+    box.appendChild(grid);
+    grid.appendChild(customerInfo(c));
+    grid.appendChild(customerTickets(c));
+    grid.appendChild(customerLog(c));
+    grid.appendChild(customerAgreements(c));
+    grid.appendChild(customerServices(c));
+    grid.appendChild(customerUsers(c));
+    grid.appendChild(customerInvoices(c));
+    box.appendChild(el('p', { class: 'row-actions', style: 'margin-top:24px' }, [
+      el('span', { class: 'fine', text: 'Tar du bort kunden försvinner även ärenden, avtal, logg, drift och fakturor som hör till den.' }),
+      removeButton(c.name + ' och allt som hör till kunden', async function () {
+        if (ok(await db.from('companies').delete().eq('id', c.id), 'Kunden gick inte att ta bort')) {
+          done(c.name + ' är borttagen.');
+          await load();
+          window.location.hash = '#kunder';
+        }
+      })
+    ]));
+  }
+
+  function customerInfo(c) {
+    var body = el('div', {});
+    if (!editingCompany) {
+      var dl = el('dl', { class: 'facts' });
+      [['Org.nr', c.org_number], ['Kontaktperson', c.contact_name], ['Telefon', c.phone], ['E-post', c.email], ['Adress', c.address], ['Hemsida', c.website],
+        ['Accounted', c.accounted_customer_id ? accName(c.accounted_customer_id) : (accCustomers && accCustomers.length ? 'Inte kopplad' : null)]].forEach(function (r) {
+        if (!r[1]) return;
+        dl.appendChild(el('dt', { text: r[0] }));
+        dl.appendChild(el('dd', {}, [r[0] === 'Telefon' || r[0] === 'E-post' ? contactLink(r[1]) : r[1]]));
+      });
+      body.appendChild(dl.children.length ? dl : el('p', { class: 'empty', text: 'Inga kontaktuppgifter än.' }));
+      body.appendChild(el('p', { class: 'fine', text: 'Kunden ser de här uppgifterna under Era uppgifter på Mina sidor.' }));
+      return card('Uppgifter', [body], button('Ändra', function () { editingCompany = true; render(); }, 'ghost', 'Ändra uppgifter för ' + c.name));
+    }
+    var name = input('text', c.name, { maxlength: '200', required: true });
+    var org = input('text', c.org_number, { maxlength: '20' });
+    var cn = input('text', c.contact_name, { maxlength: '200' });
+    var ph = input('tel', c.phone, { maxlength: '40' });
+    var em = input('email', c.email, { maxlength: '200' });
+    var ad = input('text', c.address, { maxlength: '300' });
+    var web = input('text', c.website, { maxlength: '200' });
+    var fields = [field('Företagsnamn', name), field('Org.nr', org), field('Kontaktperson', cn), field('Telefon', ph), field('E-post', em), field('Adress', ad), field('Hemsida', web)];
+    var acc = null;
+    if (accCustomers && accCustomers.length) {
+      acc = select([['', 'Inte kopplad']].concat(accCustomers.map(function (a) {
+        return [a.id, a.name + (a.org_number ? ' (' + a.org_number + ')' : '')];
+      })), c.accounted_customer_id);
+      fields.push(field('Kund i Accounted', acc, 'Fakturorna hämtas automatiskt varannan timme.'));
+    }
+    var form = el('form', { class: 'stack' }, fields.concat([el('div', { class: 'row-actions' }, [
+      el('button', { class: 'btn small', type: 'submit', text: 'Spara' }),
+      button('Avbryt', function () { editingCompany = false; render(); })
+    ])]));
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var upd = { name: name.value.trim(), org_number: org.value.trim() || null, contact_name: cn.value.trim() || null, phone: ph.value.trim() || null,
+        email: em.value.trim() || null, address: ad.value.trim() || null, website: web.value.trim() || null };
+      if (acc) upd.accounted_customer_id = acc.value || null;
+      var res = await db.from('companies').update(upd).eq('id', c.id);
+      if (res.error && res.error.code === '23505') { E.notice(msg, 'Den kunden i Accounted är redan kopplad till en annan kund.', 'err'); return; }
+      if (!ok(res)) return;
+      editingCompany = false;
+      done('Uppgifterna är sparade.');
+      reload(['companies']);
+    });
+    setTimeout(function () { name.focus(); }, 0);
+    return card('Uppgifter', [form]);
+  }
+
+  function customerTickets(c) {
+    var form = el('form', { class: 'stack box' }, [
+      field('Vad gäller det?', select([['hemsida', 'Hemsida'], ['it', 'IT']], 'hemsida')),
+      field('Rubrik', input('text', '', { maxlength: '200', required: true })),
+      field('Beskrivning (valfritt)', textarea('', { maxlength: '4000' })),
+      el('button', { class: 'btn small', type: 'submit', text: 'Lägg till ärendet' })
+    ]);
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var f = form.querySelectorAll('select, input, textarea');
+      var res = await db.from('tickets').insert({ company_id: c.id, created_by: session.user.id, category: f[0].value, title: f[1].value.trim(),
+        description: f[2].value.trim() || null, status: 'mottaget' }).select('id').single();
+      if (!ok(res)) return;
+      openTickets[res.data.id] = true;
+      done('Ärendet är tillagt. Kunden ser det på Mina sidor.');
+      reload(['tickets']);
+    });
+    var add = el('details', {}, [el('summary', { class: 'btn small ghost', text: 'Lägg till ett ärende åt kunden' }), form]);
+    return card('Ärenden', [ticketList(byCompany(D.tickets, c.id), false), add]);
+  }
+
+  function customerLog(c) {
+    var title = input('text', '', { maxlength: '200', required: true, placeholder: 'Till exempel: Uppdaterade öppettiderna' });
+    var body = textarea('', { maxlength: '4000' });
+    var day = input('date', today(), { required: true });
+    var vis = checkbox(true);
+    var form = el('form', { class: 'stack box' }, [field('Vad gjorde ni?', title), field('Mer om det (valfritt)', body), field('Datum', day),
+      el('label', { class: 'row-actions' }, [vis, 'Syns för kunden på Mina sidor']), el('button', { class: 'btn small', type: 'submit', text: 'Spara i loggen' })]);
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (!ok(await db.from('company_events').insert({ company_id: c.id, title: title.value.trim(), body: body.value.trim() || null,
+        happened_on: day.value, visible: vis.checked }))) return;
+      done(vis.checked ? 'Sparat. Kunden ser det under Det här har vi gjort.' : 'Sparat som intern anteckning.');
+      reload(['events']);
+    });
+    var list = el('ul', { class: 'list' });
+    var evs = byCompany(D.events, c.id);
+    if (!evs.length) emptyItem(list, 'Inget loggat än. Det kunden ser här visar vad månadsavgiften ger.');
+    evs.forEach(function (ev) {
       list.appendChild(el('li', {}, [
         el('div', { class: 'main' }, [
-          el('span', { class: 't', text: r.name + (r.company ? ' · ' + r.company : '') }),
-          el('span', { class: 'm', text: [r.contact, r.topic, E.date(r.created_at)].filter(Boolean).join(' · ') }),
-          r.message ? el('span', { class: 'x', text: r.message }) : null
+          el('span', { class: 't' }, [ev.title, ev.visible ? null : el('span', { class: 'tag', text: 'Intern' })]),
+          el('span', { class: 'm', text: E.date(ev.happened_on) }),
+          ev.body ? el('span', { class: 'x', text: ev.body }) : null
         ]),
         el('div', { class: 'act' }, [
-          r.handled ? E.pill('klart', 'Hanterad') : E.pill('mottaget', 'Ny'),
-          button(r.handled ? 'Markera som ny' : 'Markera hanterad', async function () {
-            if (ok(await db.from('contact_requests').update({ handled: !r.handled }).eq('id', r.id))) loadRequests();
+          button(ev.visible ? 'Dölj för kunden' : 'Visa för kunden', async function () {
+            if (ok(await db.from('company_events').update({ visible: !ev.visible }).eq('id', ev.id))) reload(['events']);
           }),
-          removeButton('förfrågan från ' + r.name, async function () {
-            if (ok(await db.from('contact_requests').delete().eq('id', r.id))) loadRequests();
-          })
+          removeButton(ev.title, async function () { if (ok(await db.from('company_events').delete().eq('id', ev.id))) reload(['events']); })
         ])
       ]));
     });
+    return card('Arbetslogg', [el('details', {}, [el('summary', { class: 'btn small terra', text: 'Logga något ni har gjort' }), form]), list]);
   }
 
-  // ---------- Ärenden
-  async function loadTickets() {
-    var list = $('tickets');
-    var res = await db.from('tickets').select('*').order('created_at', { ascending: false }).limit(500);
-    E.clear(list);
-    if (!ok(res, 'Ärendena gick inte att läsa')) return;
-    if (!res.data.length) return empty(list, 'Inga ärenden än.');
-    res.data.forEach(function (t) {
-      list.appendChild(el('li', {}, [
+  function customerAgreements(c) {
+    var name = input('text', '', { maxlength: '200', required: true });
+    var price = input('number', '', { min: '0', step: '1' });
+    var since = input('date', '');
+    var inc = textarea('', { maxlength: '2000', rows: '4' });
+    var note = input('text', '', { maxlength: '1000' });
+    var form = el('form', { class: 'stack box' }, [
+      el('div', { class: 'templates' }, [el('span', { text: 'Fyll i från:' })].concat(TEMPLATES.map(function (t) {
+        return button(t.name, function () { name.value = t.name; price.value = t.price; inc.value = t.includes; note.value = t.note || ''; if (!since.value) since.value = today(); });
+      }))),
+      field('Namn', name), field('Pris per månad, kr exkl. moms', price), field('Gäller från', since),
+      field('Det här ingår', inc, 'En sak per rad. Visas som en lista för kunden.'), field('Notering (valfritt)', note),
+      el('button', { class: 'btn small', type: 'submit', text: 'Lägg till avtalet' })
+    ]);
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (!ok(await db.from('agreements').insert({ company_id: c.id, name: name.value.trim(), monthly_price: price.value === '' ? null : price.value,
+        starts_on: since.value || null, includes: inc.value.trim() || null, note: note.value.trim() || null }))) return;
+      done('Avtalet är sparat. Kunden ser det under Ert avtal.');
+      reload(['agreements']);
+    });
+    var list = el('ul', { class: 'list' });
+    var ags = byCompany(D.agreements, c.id);
+    if (!ags.length) emptyItem(list, 'Inget avtal inlagt.');
+    ags.forEach(function (a) {
+      var li = el('li', {}, [
         el('div', { class: 'main' }, [
-          el('span', { class: 't', text: t.title }),
-          el('span', { class: 'm', text: [companyName(t.company_id), L.category[t.category], 'skickat ' + E.date(t.created_at)].join(' · ') }),
-          t.description ? el('span', { class: 'x', text: t.description }) : null
+          el('span', { class: 't', text: a.name }),
+          el('span', { class: 'm', text: [a.monthly_price !== null ? E.money(a.monthly_price) + '/mån exkl. moms' : null, a.starts_on ? 'sedan ' + E.date(a.starts_on) : null].filter(Boolean).join(' · ') }),
+          a.includes ? el('span', { class: 'x', text: a.includes }) : null
         ]),
         el('div', { class: 'act' }, [
-          select([['mottaget', 'Mottaget'], ['pagar', 'Pågår'], ['klart', 'Klart']], t.status, async function (v) {
-            if (ok(await db.from('tickets').update({ status: v }).eq('id', t.id))) loadTickets();
-          }, 'Status för ' + t.title),
-          removeButton('ärendet ' + t.title, async function () {
-            if (ok(await db.from('tickets').delete().eq('id', t.id))) loadTickets();
+          button('Ändra', function () {
+            var n = input('text', a.name, { maxlength: '200', required: true });
+            var p = input('number', a.monthly_price, { min: '0', step: '1' });
+            var s = input('date', a.starts_on);
+            var i = textarea(a.includes, { maxlength: '2000', rows: '4' });
+            var no = input('text', a.note, { maxlength: '1000' });
+            editRow(li, [field('Namn', n), field('Pris per månad', p), field('Gäller från', s), field('Det här ingår', i), field('Notering', no)], async function () {
+              if (!ok(await db.from('agreements').update({ name: n.value.trim(), monthly_price: p.value === '' ? null : p.value, starts_on: s.value || null,
+                includes: i.value.trim() || null, note: no.value.trim() || null }).eq('id', a.id))) return false;
+              reload(['agreements']);
+              return true;
+            });
+          }, 'ghost', 'Ändra ' + a.name),
+          removeButton(a.name, async function () { if (ok(await db.from('agreements').delete().eq('id', a.id))) reload(['agreements']); })
+        ])
+      ]);
+      list.appendChild(li);
+    });
+    return card('Avtal', [list, el('details', {}, [el('summary', { class: 'btn small ghost', text: 'Lägg till ett avtal' }), form])]);
+  }
+
+  function customerServices(c) {
+    var kind = select(KINDS, 'hemsida');
+    var label = input('text', '', { maxlength: '200', required: true, placeholder: 'exempel.se' });
+    var detail = input('text', '', { maxlength: '200' });
+    var form = el('form', { class: 'stack box' }, [field('Typ', kind), field('Namn eller domän', label), field('Notering (syns för kunden)', detail),
+      el('button', { class: 'btn small', type: 'submit', text: 'Lägg till' })]);
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var res = await db.from('services').insert({ company_id: c.id, kind: kind.value, label: label.value.trim(), detail: detail.value.trim() || null }).select('id').single();
+      if (!ok(res)) return;
+      done('Tillagt. Kontrollerar direkt …');
+      await reload(['services']);
+      await E.callFunction('check-services', { body: { id: res.data.id } });
+      reload(['services']);
+    });
+    var list = el('ul', { class: 'list' });
+    var svs = byCompany(D.services, c.id);
+    if (!svs.length) emptyItem(list, 'Inget upplagt. Lägg till hemsidan, domänen och SSL så kontrolleras de varje timme.');
+    svs.forEach(function (s) { list.appendChild(serviceRow(s, false)); });
+    return card('Drift', [list, el('details', {}, [el('summary', { class: 'btn small ghost', text: 'Lägg till hemsida, domän eller annat' }), form])]);
+  }
+
+  function customerUsers(c) {
+    var em = input('email', '', { maxlength: '200', required: true, autocomplete: 'off' });
+    var nm = input('text', '', { maxlength: '200', autocomplete: 'off' });
+    var note = el('div');
+    var form = el('form', { class: 'stack box' }, [field('E-postadress', em), field('Namn (valfritt)', nm),
+      el('button', { class: 'btn small', type: 'submit', text: 'Skicka inbjudan' }), note]);
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var b = form.querySelector('button[type="submit"]');
+      b.disabled = true;
+      var res = await E.callFunction('invite-user', { body: { email: em.value.trim(), full_name: nm.value.trim(), company_id: c.id } });
+      b.disabled = false;
+      if (!res.ok) { E.notice(note, res.data.error || 'Inbjudan misslyckades.', 'err'); return; }
+      done('Inbjudan är skickad till ' + em.value.trim() + '.');
+      reload(['profiles']);
+    });
+    var list = el('ul', { class: 'list' });
+    var users = byCompany(D.profiles, c.id);
+    if (!users.length) emptyItem(list, 'Ingen kan logga in än.');
+    users.forEach(function (p) {
+      var li = el('li', {}, [
+        el('div', { class: 'main' }, [el('span', { class: 't', text: personName(p) }), p.full_name ? el('span', { class: 'm', text: p.email || '' }) : null]),
+        el('div', { class: 'act' }, [
+          isAdminUser(p.id) ? E.pill('pagar', 'Admin') : null,
+          button('Ändra namn', function () {
+            var n = input('text', p.full_name, { maxlength: '200' });
+            editRow(li, [field('Namn', n)], async function () {
+              if (!ok(await db.from('profiles').update({ full_name: n.value.trim() || null }).eq('id', p.id))) return false;
+              reload(['profiles']);
+              return true;
+            });
+          }, 'ghost', 'Ändra namn för ' + personName(p)),
+          button('Koppla bort', async function () {
+            if (ok(await db.from('profiles').update({ company_id: null }).eq('id', p.id))) { done(personName(p) + ' ser inte längre ' + c.name + ' på Mina sidor.'); reload(['profiles']); }
+          }, 'ghost', 'Koppla bort ' + personName(p) + ' från ' + c.name)
+        ])
+      ]);
+      list.appendChild(li);
+    });
+    return card('Inloggningar', [list, el('details', {}, [el('summary', { class: 'btn small ghost', text: 'Bjud in någon' }), form])]);
+  }
+
+  function customerInvoices(c) {
+    var list = el('ul', { class: 'list' });
+    var invs = byCompany(D.invoices, c.id);
+    if (!invs.length) emptyItem(list, c.accounted_customer_id ? 'Inga fakturor än.' : 'Inga fakturor. Koppla kunden till Accounted under Uppgifter så hämtas de automatiskt.');
+    invs.slice(0, 8).forEach(function (inv) { list.appendChild(invoiceRow(inv, false)); });
+    var extra = invs.length > 8 ? el('a', { class: 'back', href: '#fakturor', text: 'Alla ' + invs.length + ' fakturor' }) : null;
+    return card('Fakturor', [list, extra]);
+  }
+
+  // ---------- Ärenden (används både i fliken och på kundkortet)
+  var ticketFilter = 'open';
+  document.querySelectorAll('[data-filter]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      ticketFilter = b.getAttribute('data-filter');
+      document.querySelectorAll('[data-filter]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      renderAllTickets();
+    });
+  });
+  function renderAllTickets() {
+    document.querySelectorAll('[data-filter]').forEach(function (x) { x.setAttribute('aria-pressed', x.getAttribute('data-filter') === ticketFilter ? 'true' : 'false'); });
+    var box = $('tickets');
+    E.clear(box);
+    var list = D.tickets.filter(function (t) { return ticketFilter === 'all' || t.status !== 'klart'; });
+    box.appendChild(ticketList(list, true, ticketFilter === 'open' ? 'Inga öppna ärenden. Bra jobbat!' : 'Inga ärenden än.'));
+    if (current.id) {
+      var target = document.getElementById('t-' + current.id);
+      if (target) target.scrollIntoView({ block: 'start' });
+    }
+  }
+  function ticketList(tickets, showCompany, emptyText) {
+    var box = el('div', { class: 'tickets' });
+    if (!tickets.length) { box.appendChild(el('p', { class: 'empty', text: emptyText || 'Inga ärenden.' })); return box; }
+    var rank = function (t) { return E.waitingForUs(t, D.messages) ? 0 : (t.status === 'klart' ? 2 : 1); };
+    tickets.slice().sort(function (a, b) {
+      return (rank(a) - rank(b)) || (b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at);
+    }).forEach(function (t) {
+      var msgs = D.messages.filter(function (m) { return m.ticket_id === t.id; });
+      var creator = profile(t.created_by);
+      var wait = E.waitingForUs(t, D.messages);
+      var meta = [showCompany ? companyName(t.company_id) : null, L.category[t.category] || t.category, 'skickat ' + E.when(t.created_at),
+        creator ? 'av ' + personName(creator) : null].filter(Boolean);
+      var d = el('details', { class: 'ticket' + (t.status === 'klart' ? ' done' : ''), id: 't-' + t.id });
+      if (openTickets[t.id]) d.open = true;
+      d.addEventListener('toggle', function () { openTickets[t.id] = d.open; });
+      d.appendChild(el('summary', {}, [
+        el('span', { class: 'ticket-main' }, [el('span', { class: 't', text: t.title }), el('span', { class: 'm', text: meta.join(' · ') })]),
+        el('span', { class: 'ticket-tags' }, [wait ? el('span', { class: 'tag-wait', text: 'Väntar på svar' }) : null, E.pill(t.status, L.status[t.status] || t.status)])
+      ]));
+      var thread = el('ol', { class: 'thread' });
+      if (t.description) thread.appendChild(E.messageItem({ from_staff: creator ? isAdminUser(creator.id) : false, internal: false,
+        author_name: creator ? personName(creator) : null, body: t.description, created_at: t.created_at }, true));
+      msgs.forEach(function (m) { thread.appendChild(E.messageItem(m, true)); });
+      var body = el('div', { class: 'ticket-body' });
+      if (thread.children.length) body.appendChild(thread);
+      if (showCompany) body.appendChild(el('a', { class: 'back', href: '#kund/' + t.company_id, text: 'Kundkort för ' + companyName(t.company_id) }));
+      body.appendChild(adminReply(t));
+      d.appendChild(body);
+      box.appendChild(d);
+    });
+    return box;
+  }
+  function adminReply(t) {
+    var id = 'ar-' + t.id;
+    var ta = el('textarea', { id: id, rows: '3', maxlength: '4000' });
+    var bReply, bNote;
+    async function send(internal) {
+      var body = ta.value.trim();
+      if (!body) { ta.focus(); return; }
+      bReply.disabled = bNote.disabled = true;
+      var res = await db.from('ticket_messages').insert({ ticket_id: t.id, body: body, internal: internal });
+      bReply.disabled = bNote.disabled = false;
+      if (!ok(res, 'Svaret gick inte att spara')) return;
+      // Första svaret till kunden flyttar ärendet till Pågår.
+      if (!internal && t.status === 'mottaget') await db.from('tickets').update({ status: 'pagar' }).eq('id', t.id);
+      openTickets[t.id] = true;
+      done(internal ? 'Anteckningen är sparad. Kunden ser den inte.' : 'Svaret är skickat. Kunden ser det på Mina sidor.');
+      reload(['messages', 'tickets']);
+    }
+    bReply = el('button', { class: 'btn small terra', type: 'button', text: 'Svara kunden', onclick: function () { send(false); } });
+    bNote = el('button', { class: 'btn small ghost', type: 'button', text: 'Spara som intern anteckning', onclick: function () { send(true); } });
+    var status = select([['mottaget', 'Mottaget'], ['pagar', 'Pågår'], ['klart', 'Klart']], t.status, async function (v) {
+      if (!ok(await db.from('tickets').update({ status: v }).eq('id', t.id))) return;
+      openTickets[t.id] = true;
+      if (v === 'klart') done('Klart. Ärendet syns under Det här har vi gjort på kundens Mina sidor.');
+      reload(['tickets']);
+    }, 'Status för ' + t.title);
+    return el('div', { class: 'reply' }, [
+      el('label', { for: id, text: 'Svar till kunden eller intern anteckning' }), ta,
+      el('div', { class: 'row-actions' }, [bReply, bNote]),
+      el('div', { class: 'row-actions' }, [el('span', { class: 'fine', text: 'Status' }), status,
+        removeButton('ärendet ' + t.title, async function () {
+          if (ok(await db.from('tickets').delete().eq('id', t.id))) reload(['tickets', 'messages']);
+        })])
+    ]);
+  }
+
+  // ---------- Förfrågningar från kontaktformuläret
+  var REQ = [['ny', 'Ny'], ['kontaktad', 'Kontaktad'], ['offert', 'Offert skickad'], ['kund', 'Blev kund'], ['avslutad', 'Avslutad']];
+  function renderRequests() {
+    var list = $('requests');
+    E.clear(list);
+    if (!D.requests.length) return emptyItem(list, 'Inga förfrågningar än. De kommer hit från kontaktformuläret på hemsidan.');
+    D.requests.forEach(function (r) {
+      var li = el('li', {}, [
+        el('div', { class: 'main' }, [
+          el('span', { class: 't', text: r.name + (r.company ? ', ' + r.company : '') }),
+          el('span', { class: 'm' }, [contactLink(r.contact), ' · ' + [r.topic, E.when(r.created_at)].filter(Boolean).join(' · ')]),
+          r.message ? el('span', { class: 'x', text: r.message }) : null,
+          r.note ? el('span', { class: 'm', text: 'Anteckning: ' + r.note }) : null
+        ]),
+        el('div', { class: 'act' }, [
+          select(REQ, r.status, async function (v) {
+            if (ok(await db.from('contact_requests').update({ status: v, handled: v === 'kund' || v === 'avslutad' }).eq('id', r.id))) reload(['requests']);
+          }, 'Status för förfrågan från ' + r.name),
+          button(r.note ? 'Ändra anteckning' : 'Anteckning', function () {
+            var n = textarea(r.note, { maxlength: '2000' });
+            editRow(li, [field('Anteckning (bara för er)', n)], async function () {
+              if (!ok(await db.from('contact_requests').update({ note: n.value.trim() || null }).eq('id', r.id))) return false;
+              reload(['requests']);
+              return true;
+            });
+          }, 'ghost', 'Anteckning för ' + r.name),
+          r.status !== 'kund' ? button('Skapa kund', async function () {
+            var isMail = (r.contact || '').indexOf('@') !== -1;
+            var res = await db.from('companies').insert({ name: (r.company || r.name).slice(0, 200), contact_name: r.name,
+              email: isMail ? r.contact : null, phone: isMail ? null : r.contact }).select('id').single();
+            if (!ok(res, 'Kunden gick inte att skapa')) return;
+            await db.from('contact_requests').update({ status: 'kund', handled: true }).eq('id', r.id);
+            await load(['companies', 'requests']);
+            done('Kunden är skapad. Lägg in avtal och drift, och bjud in kontaktpersonen.');
+            window.location.hash = '#kund/' + res.data.id;
+          }, 'ghost', 'Skapa kund av förfrågan från ' + r.name) : null,
+          removeButton('förfrågan från ' + r.name, async function () {
+            if (ok(await db.from('contact_requests').delete().eq('id', r.id))) reload(['requests']);
           })
         ])
-      ]));
+      ]);
+      list.appendChild(li);
     });
   }
 
-  // ---------- Accounted
+  // ---------- Drift
+  var KINDS = [['hemsida', 'Hemsidan'], ['doman', 'Domän'], ['ssl', 'SSL'], ['backup', 'Säkerhetskopia'], ['annat', 'Övrigt']];
+  function serviceRow(s, showCompany) {
+    var auto = s.auto_check && ['hemsida', 'doman', 'ssl'].indexOf(s.kind) !== -1;
+    var li = el('li', {}, [
+      el('div', { class: 'main' }, [
+        el('span', { class: 't' }, [
+          showCompany ? el('a', { href: '#kund/' + s.company_id, text: companyName(s.company_id) }) : null,
+          (showCompany ? ' · ' : '') + (L.kind[s.kind] || s.kind),
+          auto ? el('span', { class: 'tag', text: 'Automatisk' }) : null
+        ]),
+        el('span', { class: 'm', text: [s.label, s.detail, s.renews_on ? 'gäller till ' + E.date(s.renews_on) : null].filter(Boolean).join(' · ') }),
+        auto && s.checked_at ? el('span', { class: 'm', text: (s.check_message ? s.check_message + ' · ' : '') + 'kontrollerat ' + E.when(s.checked_at) }) : null
+      ]),
+      el('div', { class: 'act' }, [
+        el('span', { class: 'dot dot-' + s.status, 'aria-hidden': 'true' }),
+        select([['ok', 'Fungerar'], ['varning', 'Behöver ses över'], ['nere', 'Nere']], s.status, async function (v) {
+          if (ok(await db.from('services').update({ status: v }).eq('id', s.id))) reload(['services']);
+        }, 'Status för ' + s.label),
+        button('Ändra', function () { editService(li, s); }, 'ghost', 'Ändra ' + s.label),
+        removeButton(s.label, async function () { if (ok(await db.from('services').delete().eq('id', s.id))) reload(['services']); })
+      ])
+    ]);
+    return li;
+  }
+  function editService(li, s) {
+    var kind = select(KINDS, s.kind);
+    var label = input('text', s.label, { maxlength: '200', required: true });
+    var detail = input('text', s.detail, { maxlength: '200' });
+    var renews = input('date', s.renews_on);
+    var auto = checkbox(s.auto_check);
+    editRow(li, [field('Typ', kind), field('Namn eller domän', label), field('Notering (syns för kunden)', detail),
+      field('Förnyas', renews), field('Kontrollera automatiskt', auto)], async function () {
+      if (!ok(await db.from('services').update({ kind: kind.value, label: label.value.trim(), detail: detail.value.trim() || null,
+        renews_on: renews.value || null, auto_check: auto.checked }).eq('id', s.id))) return false;
+      reload(['services']);
+      return true;
+    });
+  }
+  function renderServices() {
+    var list = $('services');
+    E.clear(list);
+    if (!D.services.length) return emptyItem(list, 'Inget upplagt än.');
+    D.services.slice().sort(function (a, b) { return companyName(a.company_id).localeCompare(companyName(b.company_id), 'sv'); })
+      .forEach(function (s) { list.appendChild(serviceRow(s, true)); });
+  }
+  $('serviceform').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var f = e.target;
+    var res = await db.from('services').insert({
+      company_id: f.elements.company_id.value, kind: f.elements.kind.value, label: f.elements.label.value.trim(),
+      detail: f.elements.detail.value.trim() || null, renews_on: f.elements.renews_on.value || null
+    }).select('id').single();
+    if (!ok(res)) return;
+    f.reset();
+    await reload(['services']);
+    // Kontrollera den nya raden direkt, så att status och datum syns utan att vänta en timme.
+    await E.callFunction('check-services', { body: { id: res.data.id } });
+    reload(['services']);
+  });
+  $('checknow').addEventListener('click', async function () {
+    var b = $('checknow');
+    b.disabled = true;
+    b.textContent = 'Kontrollerar …';
+    var res = await E.callFunction('check-services', { method: 'POST' });
+    b.disabled = false;
+    b.textContent = 'Kontrollera nu';
+    if (!res.ok) { E.notice(msg, 'Kontrollen misslyckades: ' + (res.data.error || 'okänt fel'), 'err'); return; }
+    done('Kontrollerade ' + res.data.checked + ' tjänster.');
+    reload(['services']);
+  });
+
+  // ---------- Fakturor och Accounted
+  var accCustomers = null; // null = inte hämtat, [] = ingen koppling
   async function loadAccounted() {
     var status = $('accstatus');
     var res = await E.callFunction('accounted', { query: { action: 'customers' } });
@@ -193,10 +854,10 @@
     renderAccStatus();
   }
   function renderAccStatus() {
-    if (!accCustomers || !$('syncnow') || $('syncnow').hidden) return;
-    var mapped = companies.filter(function (c) { return c.accounted_customer_id; }).length;
-    $('accstatus').textContent = 'Kopplat till Accounted. ' + mapped + ' av ' + companies.length +
-      ' kunder är kopplade till en kund där, och deras fakturor hämtas automatiskt varannan timme. Koppla kunder under fliken Kunder.';
+    if (!accCustomers || $('syncnow').hidden) return;
+    var mapped = D.companies.filter(function (c) { return c.accounted_customer_id; }).length;
+    $('accstatus').textContent = 'Kopplat till Accounted. ' + mapped + ' av ' + D.companies.length +
+      ' kunder är kopplade till en kund där, och deras fakturor hämtas automatiskt varannan timme. Koppla en kund under Uppgifter på kundkortet.';
   }
   function accName(id) {
     var c = (accCustomers || []).filter(function (x) { return x.id === id; })[0];
@@ -210,215 +871,42 @@
     b.disabled = false;
     b.textContent = 'Hämta från Accounted';
     if (!res.ok) { E.notice(msg, 'Hämtningen misslyckades: ' + (res.data.error || 'okänt fel'), 'err'); return; }
-    E.notice(msg, 'Hämtade ' + res.data.invoices + ' fakturor för ' + res.data.customers + ' kunder.', 'ok');
-    loadInvoices();
+    done('Hämtade ' + res.data.invoices + ' fakturor för ' + res.data.customers + ' kunder.');
+    reload(['invoices']);
   });
-
-  // ---------- Företag och användare
-  async function loadCompanies() {
-    var res = await db.from('companies').select('*').order('name');
-    if (!ok(res, 'Företagen gick inte att läsa')) return;
-    companies = res.data;
-    var list = $('companies');
-    E.clear(list);
-    if (!companies.length) empty(list, 'Inga företag än. Lägg till det första ovan.');
-    companies.forEach(function (c) {
-      var meta = [c.org_number || 'Inget org.nr angivet'];
-      if (c.accounted_customer_id) meta.push('Accounted: ' + accName(c.accounted_customer_id));
-      var li = el('li', {}, [
-        el('div', { class: 'main' }, [
-          el('span', { class: 't', text: c.name }),
-          el('span', { class: 'm', text: meta.join(' · ') })
-        ]),
-        el('div', { class: 'act' }, [
-          button('Ändra', function () { editCompany(li, c); }, 'ghost', 'Ändra ' + c.name),
-          removeButton(c.name + ' och allt som hör till företaget', async function () {
-            if (ok(await db.from('companies').delete().eq('id', c.id), 'Företaget gick inte att ta bort')) refreshAll();
-          })
-        ])
-      ]);
-      list.appendChild(li);
-    });
-    ['s-company', 'i-company', 'u-company'].forEach(function (id) { fillCompanySelect($(id)); });
-    renderAccStatus();
+  function invoiceRow(inv, showCompany) {
+    var st = E.invoiceState(inv);
+    var fromAcc = inv.source === 'accounted';
+    var amount = inv.total_inc_vat !== null && inv.total_inc_vat !== undefined
+      ? E.money(inv.total_inc_vat) + ' inkl. moms' : E.money(inv.amount_ex_vat) + ' exkl. moms';
+    var li = el('li', {}, [
+      el('div', { class: 'main' }, [
+        el('span', { class: 't' }, ['Nr ' + inv.number, showCompany ? ' · ' : null, showCompany ? el('a', { href: '#kund/' + inv.company_id, text: companyName(inv.company_id) }) : null,
+          fromAcc ? el('span', { class: 'tag', text: 'Accounted' }) : null]),
+        el('span', { class: 'm', text: [E.date(inv.issued_on), inv.due_date ? 'förfaller ' + E.date(inv.due_date) : null,
+          inv.description, amount, fromAcc || inv.pdf_path ? 'PDF finns' : 'Ingen PDF'].filter(Boolean).join(' · ') })
+      ]),
+      el('div', { class: 'act' }, [
+        E.pill(st.kind, st.text),
+        fromAcc ? button('PDF', function () { E.openPdf('accounted', { action: 'pdf', id: inv.id }, msg); }, 'ghost', 'Öppna faktura ' + inv.number) : null,
+        fromAcc || !showCompany ? null : button(inv.paid ? 'Markera obetald' : 'Markera betald', async function () {
+          if (ok(await db.from('invoices').update({ paid: !inv.paid }).eq('id', inv.id))) reload(['invoices']);
+        }),
+        fromAcc || !showCompany ? null : button('Ändra', function () { editInvoice(li, inv); }, 'ghost', 'Ändra faktura ' + inv.number),
+        fromAcc || !showCompany ? null : removeButton('faktura ' + inv.number, async function () {
+          if (inv.pdf_path) await db.storage.from('invoices').remove([inv.pdf_path]);
+          if (ok(await db.from('invoices').delete().eq('id', inv.id))) reload(['invoices']);
+        })
+      ])
+    ]);
+    return li;
   }
-  function editCompany(li, c) {
-    var name = input('text', c.name, { maxlength: '200', required: true });
-    var org = input('text', c.org_number, { maxlength: '20' });
-    var fields = [field('Företagsnamn', name), field('Org.nr', org)];
-    var acc = null;
-    if (accCustomers && accCustomers.length) {
-      acc = select([['', 'Inte kopplad']].concat(accCustomers.map(function (a) {
-        return [a.id, a.name + (a.org_number ? ' (' + a.org_number + ')' : '')];
-      })), c.accounted_customer_id);
-      fields.push(field('Kund i Accounted', acc));
-    }
-    editRow(li, fields, async function () {
-      var upd = { name: name.value.trim(), org_number: org.value.trim() || null };
-      if (acc) upd.accounted_customer_id = acc.value || null;
-      var res = await db.from('companies').update(upd).eq('id', c.id);
-      if (res.error && res.error.code === '23505') {
-        E.notice(msg, 'Den kunden i Accounted är redan kopplad till ett annat företag.', 'err');
-        return false;
-      }
-      if (!ok(res)) return false;
-      refreshAll();
-      return true;
-    });
-  }
-  async function loadUsers() {
-    var list = $('users');
-    var res = await db.from('profiles').select('*').order('email');
-    var roles = await db.from('user_roles').select('*');
-    E.clear(list);
-    if (!ok(res, 'Användarna gick inte att läsa') || !ok(roles, 'Rollerna gick inte att läsa')) return;
-    var admins = roles.data.filter(function (r) { return r.role === 'admin'; }).map(function (r) { return r.user_id; });
-    var opts = [['', 'Inget företag']].concat(companies.map(function (c) { return [c.id, c.name]; }));
-    res.data.forEach(function (u) {
-      list.appendChild(el('li', {}, [
-        el('div', { class: 'main' }, [
-          el('span', { class: 't', text: (u.full_name ? u.full_name + ' · ' : '') + (u.email || u.id) }),
-          el('span', { class: 'm', text: u.company_id ? companyName(u.company_id) : 'Inte kopplad till något företag' })
-        ]),
-        el('div', { class: 'act' }, [
-          admins.indexOf(u.id) !== -1 ? E.pill('pagar', 'Admin') : null,
-          select(opts, u.company_id, async function (v) {
-            if (ok(await db.from('profiles').update({ company_id: v || null }).eq('id', u.id))) loadUsers();
-          }, 'Företag för ' + (u.email || 'användaren'))
-        ])
-      ]));
-    });
-  }
-  $('companyform').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    var f = e.target;
-    var res = await db.from('companies').insert({ name: f.elements.name.value.trim(), org_number: f.elements.org_number.value.trim() || null });
-    if (!ok(res)) return;
-    f.reset();
-    refreshAll();
-  });
-  $('inviteform').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    var f = e.target, b = f.querySelector('button[type="submit"]');
-    b.disabled = true;
-    var res = await E.callFunction('invite-user', { body: {
-      email: f.elements.email.value.trim(), full_name: f.elements.full_name.value.trim(), company_id: f.elements.company_id.value
-    } });
-    b.disabled = false;
-    if (!res.ok) { E.notice($('invitemsg'), res.data.error || 'Inbjudan misslyckades.', 'err'); return; }
-    E.notice($('invitemsg'), 'Inbjudan är skickad till ' + f.elements.email.value.trim() + '.', 'ok');
-    f.reset();
-    loadUsers();
-  });
-
-  // ---------- Drift
-  var KINDS = [['hemsida', 'Hemsidan'], ['doman', 'Domän'], ['ssl', 'SSL'], ['backup', 'Säkerhetskopia'], ['annat', 'Övrigt']];
-  async function loadServices() {
-    var list = $('services');
-    var res = await db.from('services').select('*').order('company_id').order('kind');
-    E.clear(list);
-    if (!ok(res, 'Driftstatusen gick inte att läsa')) return;
-    if (!res.data.length) return empty(list, 'Inget upplagt än.');
-    res.data.forEach(function (s) {
-      var auto = s.auto_check && ['hemsida', 'doman', 'ssl'].indexOf(s.kind) !== -1;
-      var li = el('li', {}, [
-        el('div', { class: 'main' }, [
-          el('span', { class: 't' }, [companyName(s.company_id) + ' · ' + (L.kind[s.kind] || s.kind),
-            auto ? el('span', { class: 'tag', text: 'Automatisk' }) : null]),
-          el('span', { class: 'm', text: [s.label, s.detail, s.renews_on ? 'förnyas ' + E.date(s.renews_on) : null].filter(Boolean).join(' · ') }),
-          auto && s.checked_at ? el('span', { class: 'm', text: (s.check_message || '') + ' · kontrollerat ' + when(s.checked_at) }) : null
-        ]),
-        el('div', { class: 'act' }, [
-          select([['ok', 'Fungerar'], ['varning', 'Behöver ses över'], ['nere', 'Nere']], s.status, async function (v) {
-            if (ok(await db.from('services').update({ status: v }).eq('id', s.id))) loadServices();
-          }, 'Status för ' + s.label),
-          button('Ändra', function () { editService(li, s); }, 'ghost', 'Ändra ' + s.label),
-          removeButton(s.label, async function () {
-            if (ok(await db.from('services').delete().eq('id', s.id))) loadServices();
-          })
-        ])
-      ]);
-      list.appendChild(li);
-    });
-  }
-  function editService(li, s) {
-    var kind = select(KINDS, s.kind);
-    var label = input('text', s.label, { maxlength: '200', required: true });
-    var detail = input('text', s.detail, { maxlength: '200' });
-    var renews = input('date', s.renews_on);
-    var auto = el('input', { type: 'checkbox' });
-    auto.checked = s.auto_check;
-    editRow(li, [field('Typ', kind), field('Namn eller domän', label), field('Notering (syns för kunden)', detail),
-      field('Förnyas', renews), field('Kontrollera automatiskt', auto)], async function () {
-      var res = await db.from('services').update({
-        kind: kind.value, label: label.value.trim(), detail: detail.value.trim() || null,
-        renews_on: renews.value || null, auto_check: auto.checked
-      }).eq('id', s.id);
-      if (!ok(res)) return false;
-      loadServices();
-      return true;
-    });
-  }
-  $('serviceform').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    var f = e.target;
-    var res = await db.from('services').insert({
-      company_id: f.elements.company_id.value, kind: f.elements.kind.value, label: f.elements.label.value.trim(),
-      detail: f.elements.detail.value.trim() || null, renews_on: f.elements.renews_on.value || null
-    }).select('id').single();
-    if (!ok(res)) return;
-    f.reset();
-    await loadServices();
-    // Kontrollera den nya raden direkt, så att status och datum syns utan att vänta en timme.
-    await E.callFunction('check-services', { body: { id: res.data.id } });
-    loadServices();
-  });
-  $('checknow').addEventListener('click', async function () {
-    var b = $('checknow');
-    b.disabled = true;
-    b.textContent = 'Kontrollerar …';
-    var res = await E.callFunction('check-services', { method: 'POST' });
-    b.disabled = false;
-    b.textContent = 'Kontrollera nu';
-    if (!res.ok) { E.notice(msg, 'Kontrollen misslyckades: ' + (res.data.error || 'okänt fel'), 'err'); return; }
-    E.notice(msg, 'Kontrollerade ' + res.data.checked + ' rader.', 'ok');
-    loadServices();
-  });
-
-  // ---------- Fakturor
-  async function loadInvoices() {
+  function renderInvoices() {
     var list = $('invoices');
-    var res = await db.from('invoices').select('*').order('issued_on', { ascending: false }).limit(500);
     E.clear(list);
-    if (!ok(res, 'Fakturorna gick inte att läsa')) return;
-    if (!res.data.length) return empty(list, 'Inga fakturor än.');
-    res.data.forEach(function (inv) {
-      var st = E.invoiceState(inv);
-      var fromAcc = inv.source === 'accounted';
-      var amount = inv.total_inc_vat !== null && inv.total_inc_vat !== undefined
-        ? E.money(inv.total_inc_vat) + ' inkl. moms' : E.money(inv.amount_ex_vat) + ' exkl. moms';
-      var li = el('li', {}, [
-        el('div', { class: 'main' }, [
-          el('span', { class: 't' }, ['Nr ' + inv.number + ' · ' + companyName(inv.company_id),
-            fromAcc ? el('span', { class: 'tag', text: 'Accounted' }) : null]),
-          el('span', { class: 'm', text: [E.date(inv.issued_on), inv.due_date ? 'förfaller ' + E.date(inv.due_date) : null,
-            inv.description, amount, fromAcc || inv.pdf_path ? 'PDF finns' : 'Ingen PDF'].filter(Boolean).join(' · ') })
-        ]),
-        el('div', { class: 'act' }, [
-          E.pill(st.kind, st.text),
-          fromAcc ? button('PDF', function () { E.openPdf('accounted', { action: 'pdf', id: inv.id }, msg); }, 'ghost', 'Öppna faktura ' + inv.number) : null,
-          fromAcc ? null : button(inv.paid ? 'Markera obetald' : 'Markera betald', async function () {
-            if (ok(await db.from('invoices').update({ paid: !inv.paid }).eq('id', inv.id))) loadInvoices();
-          }),
-          fromAcc ? null : button('Ändra', function () { editInvoice(li, inv); }, 'ghost', 'Ändra faktura ' + inv.number),
-          fromAcc ? null : removeButton('faktura ' + inv.number, async function () {
-            if (inv.pdf_path) await db.storage.from('invoices').remove([inv.pdf_path]);
-            if (ok(await db.from('invoices').delete().eq('id', inv.id))) loadInvoices();
-          })
-        ])
-      ]);
-      list.appendChild(li);
-    });
+    renderAccStatus();
+    if (!D.invoices.length) return emptyItem(list, 'Inga fakturor än.');
+    D.invoices.forEach(function (inv) { list.appendChild(invoiceRow(inv, true)); });
   }
   function editInvoice(li, inv) {
     var number = input('text', inv.number, { maxlength: '40', required: true });
@@ -428,12 +916,9 @@
     var amount = input('number', inv.amount_ex_vat, { min: '0', step: '0.01', required: true });
     editRow(li, [field('Fakturanr', number), field('Datum', issued), field('Förfaller', due), field('Avser', desc),
       field('Belopp exkl. moms', amount)], async function () {
-      var res = await db.from('invoices').update({
-        number: number.value.trim(), issued_on: issued.value, due_date: due.value || null,
-        description: desc.value.trim() || null, amount_ex_vat: amount.value
-      }).eq('id', inv.id);
-      if (!ok(res)) return false;
-      loadInvoices();
+      if (!ok(await db.from('invoices').update({ number: number.value.trim(), issued_on: issued.value, due_date: due.value || null,
+        description: desc.value.trim() || null, amount_ex_vat: amount.value }).eq('id', inv.id))) return false;
+      reload(['invoices']);
       return true;
     });
   }
@@ -466,17 +951,12 @@
       return;
     }
     f.reset();
-    loadInvoices();
+    reload(['invoices']);
   });
 
-  async function refreshAll() {
-    await loadCompanies();
-    loadUsers(); loadServices(); loadInvoices(); loadTickets();
-  }
-
-  await loadCompanies();
-  loadRequests(); loadTickets(); loadUsers(); loadServices(); loadInvoices();
-  // Accounted-kunderna behövs för att visa vilka kunder som är kopplade.
+  await load();
+  route();
+  // Accounted-kunderna behövs för att visa och välja koppling på kundkortet.
   await loadAccounted();
-  loadCompanies();
+  render();
 })();
