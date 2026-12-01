@@ -32,7 +32,7 @@
   if (compRes.error || !compRes.data) { E.notice(msg, 'Det gick inte att läsa ert företag. Försök igen om en stund.', 'err'); return; }
   var company = compRes.data;
   $('who').textContent = company.name;
-  document.title = 'Mina sidor – ' + company.name + ' – EM-IT';
+  document.title = 'Mina sidor för ' + company.name + ' | EM-IT';
 
   if (preview) {
     var bn = $('preview');
