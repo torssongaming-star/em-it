@@ -1,6 +1,6 @@
 Inter, Space Grotesk och Source Serif 4 är licensierade under SIL Open Font License 1.1.
-Inter: https://github.com/rsms/inter
-Space Grotesk: https://github.com/floriankarsten/space-grotesk
-Source Serif 4: https://github.com/adobe-fonts/source-serif
-Licenstext: https://openfontlicense.org
+Fullständig licenstext med upphovsrättsrad för varje typsnitt:
+  Inter:          OFL-Inter.txt          (https://github.com/rsms/inter)
+  Source Serif 4: OFL-SourceSerif4.txt   (https://github.com/adobe-fonts/source-serif)
+  Space Grotesk:  OFL-SpaceGrotesk.txt   (https://github.com/floriankarsten/space-grotesk)
 Filerna ligger här så att sidan inte behöver kontakta någon annan server för typsnitten.
