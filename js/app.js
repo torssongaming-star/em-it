@@ -4,6 +4,9 @@ window.EMIT = (function () {
   var configured = typeof cfg.SUPABASE_URL === 'string' && /^https?:\/\//.test(cfg.SUPABASE_URL) &&
     typeof cfg.SUPABASE_ANON_KEY === 'string' && cfg.SUPABASE_ANON_KEY.length > 20;
   var client = null;
+  // Adressen som sidan öppnades med, innan inloggningen hinner städa den.
+  // En inloggningslänk som gått ut kommer tillbaka med felet här, t.ex. #error_code=otp_expired.
+  var arrival = new URLSearchParams(window.location.hash.replace(/^#/, '') + '&' + window.location.search.replace(/^\?/, ''));
   if (configured && window.supabase && window.supabase.createClient) {
     client = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
   }
@@ -44,7 +47,9 @@ window.EMIT = (function () {
     if (!client) return null;
     var res = await client.auth.getSession();
     if (!res.data || !res.data.session) {
-      window.location.replace('login.html');
+      // Berätta för inloggningssidan om länken inte fungerade, så att den kan förklara varför.
+      var code = arrival.get('error_code') || (arrival.get('error') ? 'okant' : '');
+      window.location.replace('login.html' + (code ? '?fel=' + encodeURIComponent(code) : ''));
       return null;
     }
     return res.data.session;

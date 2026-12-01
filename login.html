@@ -13,21 +13,63 @@
 <link rel="stylesheet" href="css/app.css">
 <title>Logga in – EM-IT</title>
 </head>
-<body>
-<header class="bar"><div class="bar-in">
-<a class="brand" href="index.html"><i aria-hidden="true"></i>EM-IT <small>Mina sidor</small></a>
-<div class="bar-right"><a class="link" href="index.html">Till startsidan</a></div>
-</div></header>
-<main class="narrow">
+<body class="auth">
+<div class="auth-bg" aria-hidden="true"></div>
+
+<header class="auth-head">
+<a class="auth-brand" href="index.html"><span class="auth-mark" aria-hidden="true"></span>EM-IT</a>
+<a class="auth-home" href="index.html">Till startsidan</a>
+</header>
+
+<main class="auth-main">
+<div class="auth-card">
+
+<div id="step-form" class="auth-step">
 <h1>Logga in</h1>
-<p class="lead">Skriv e-postadressen som är registrerad hos oss, så skickar vi en länk som loggar in er. Inget lösenord behövs.</p>
-<form id="loginform" class="card stack">
-<div class="f"><label for="email">E-postadress</label><input id="email" name="email" type="email" autocomplete="email" required></div>
-<button class="btn" type="submit">Skicka inloggningslänk</button>
-<div id="msg"></div>
+<p class="auth-lead">Skriv er e-postadress så skickar vi en inloggningslänk. Ni behöver inget lösenord.</p>
+<div id="msg" class="auth-msg"></div>
+<form id="loginform" class="auth-form">
+<div class="auth-field">
+<label for="email">E-postadress</label>
+<input id="email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="namn@foretag.se" required aria-describedby="email-err">
+<p id="email-err" class="auth-err" hidden>Skriv en hel e-postadress, till exempel namn@foretag.se.</p>
+</div>
+<button id="sendbtn" class="auth-btn" type="submit"><span class="auth-spin" aria-hidden="true"></span><span class="lbl">Skicka inloggningslänk</span></button>
 </form>
-<p class="lead">Har ni inget konto? Ring 070-846 91 39 eller mejla support@em-it.se.</p>
+<p class="auth-note">Inget konto än? Vi skapar kontot när ni blir kund. Ring <a class="nw" href="tel:+46708469139">070-846 91 39</a> eller mejla <a href="mailto:support@em-it.se">support@em-it.se</a>.</p>
+</div>
+
+<div id="step-sent" class="auth-step" hidden>
+<span class="auth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.8 7l8.2 6 8.2-6"/></svg></span>
+<h1 id="sent-title" tabindex="-1">Kolla er inkorg</h1>
+<p id="sent-to" class="auth-addr"></p>
+<p class="auth-lead">Om adressen finns hos oss har vi skickat en inloggningslänk dit. Klicka på länken i mejlet så kommer ni direkt till Mina sidor.</p>
+<p class="auth-hint">Hittar ni inget mejl? Titta i skräpposten. Det kan ta någon minut innan det kommer.</p>
+<div id="sent-msg" class="auth-msg"></div>
+<div class="auth-actions">
+<button id="resend" class="auth-btn auth-btn-ghost" type="button"><span class="auth-spin" aria-hidden="true"></span><span class="lbl">Skicka länken igen</span></button>
+<button id="change" class="auth-link" type="button">Använd en annan adress</button>
+</div>
+</div>
+
+</div>
 </main>
+
+<aside class="auth-info" aria-labelledby="info-title">
+<h2 id="info-title">Mina sidor</h2>
+<p>Här ser ni hur er hemsida och IT mår, skickar ärenden till oss och hittar era fakturor.</p>
+<ul class="auth-list">
+<li><strong>Status för hemsidan</strong><span>Vi kontrollerar hemsida, domän och SSL automatiskt varje timme.</span></li>
+<li><strong>Ärenden och ändringar</strong><span>Skicka det ni vill ha hjälp med och följ hur det går.</span></li>
+<li><strong>Fakturor</strong><span>Se vad som är betalt och vad som återstår.</span></li>
+</ul>
+</aside>
+
+<footer class="auth-help">
+<span class="auth-faces" aria-hidden="true"><img src="/images/emil-96.webp" alt="" width="96" height="96"><img src="/images/emmelinn-96.webp" alt="" width="96" height="96"></span>
+<p>Krånglar inloggningen? Ring Emil eller Emmelinn på <a class="nw" href="tel:+46708469139">070-846 91 39</a>.</p>
+</footer>
+
 <script src="js/vendor/supabase.js"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js"></script>
