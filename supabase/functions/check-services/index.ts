@@ -50,7 +50,7 @@ async function checkWebsite(host: string): Promise<Result> {
     if (r.status >= 500) return { status: "nere", check_message: `Svarar med fel (HTTP ${r.status})` };
     if (r.status >= 400) return { status: "varning", check_message: `Svarar med HTTP ${r.status}` };
     if (secs > 4) return { status: "varning", check_message: `Svarar långsamt (${sv(secs)} s)` };
-    return { status: "ok", check_message: `Svarar på ${sv(secs)} s` };
+    return { status: "ok", check_message: secs < 0.1 ? "Svarar på under 0,1 s" : `Svarar på ${sv(secs)} s` };
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     if (/abort/i.test(msg)) return { status: "nere", check_message: "Svarar inte (inget svar på 15 s)" };

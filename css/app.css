@@ -48,6 +48,7 @@ ul.list .m{color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
 ul.list .x{color:var(--text2);font-size:.95rem;white-space:pre-wrap;overflow-wrap:anywhere}
 ul.list .act{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 ul.list .act select{width:auto;min-height:36px;padding:6px 10px}
+ul.list .act .svc-state{display:inline-flex;align-items:center;min-height:36px;margin-right:4px;font-weight:600}
 .pill{flex:none;font-size:.85rem;font-weight:600;padding:4px 12px;border-radius:999px}
 .pill-mottaget,.pill-obetald,.pill-varning{background:#FCE9C8;color:#6B4200}
 .pill-pagar{background:#DCE7F7;color:#1C3F7A}

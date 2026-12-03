@@ -883,13 +883,17 @@
           auto ? el('span', { class: 'tag', text: 'Automatisk' }) : null
         ]),
         el('span', { class: 'm', text: [s.label, s.detail, s.renews_on ? 'gäller till ' + E.date(s.renews_on) : null].filter(Boolean).join(' · ') }),
-        auto && s.checked_at ? el('span', { class: 'm', text: (s.check_message ? s.check_message + ' · ' : '') + 'kontrollerat ' + E.when(s.checked_at) }) : null
+        auto && s.checked_at ? el('span', { class: 'm', text: (s.check_message ? s.check_message + ' · ' : '') + 'kontrollerat ' + E.when(s.checked_at) }) : null,
+        auto && !s.checked_at ? el('span', { class: 'm', text: 'Kontrolleras inom en timme' }) : null,
+        !auto ? el('span', { class: 'm', text: 'Status sätts för hand' }) : null
       ]),
       el('div', { class: 'act' }, [
         el('span', { class: 'dot dot-' + s.status, 'aria-hidden': 'true' }),
-        select([['ok', 'Fungerar'], ['varning', 'Behöver ses över'], ['nere', 'Nere']], s.status, async function (v) {
-          if (ok(await db.from('services').update({ status: v }).eq('id', s.id))) reload(['services']);
-        }, 'Status för ' + s.label),
+        // Automatiska rader får sin status från kontrollen varje timme. Bara de andra sätts för hand.
+        auto ? el('span', { class: 'svc-state', text: L.service[s.status] || s.status })
+          : select([['ok', 'Fungerar'], ['varning', 'Behöver ses över'], ['nere', 'Nere']], s.status, async function (v) {
+            if (ok(await db.from('services').update({ status: v }).eq('id', s.id))) reload(['services']);
+          }, 'Status för ' + s.label),
         button('Ändra', function () { editService(li, s); }, 'ghost', 'Ändra ' + s.label),
         removeButton(s.label, async function () { if (ok(await db.from('services').delete().eq('id', s.id))) reload(['services']); })
       ])
