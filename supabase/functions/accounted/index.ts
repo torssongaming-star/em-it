@@ -113,6 +113,35 @@ async function sync() {
   return { company: company.name ?? company.id, customers: mapped.length, invoices: upserted, removed: stale.length };
 }
 
+// Det guiden "Lägg till en kund" kan fylla i från Accounted. Fältnamnen skiljer sig lite mellan
+// kundtyper, så flera namn prövas. Personnummer (enskild firma, privatperson) skickas aldrig vidare.
+function str(v: unknown): string | null {
+  return typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null;
+}
+function orgOnly(v: unknown): string | null {
+  const d = String(v ?? "").replace(/\D/g, "");
+  const ten = d.length === 12 ? d.slice(2) : d;
+  if (ten.length !== 10 || Number(ten[2]) < 2) return null;
+  return `${ten.slice(0, 6)}-${ten.slice(6)}`;
+}
+function customerSummary(c: Record<string, unknown>) {
+  const a = (c.address && typeof c.address === "object" ? c.address : c) as Record<string, unknown>;
+  const street = str(a.street ?? a.address_line_1 ?? a.address1 ?? (typeof c.address === "string" ? c.address : null));
+  const zip = str(a.postal_code ?? a.zip_code ?? a.zip);
+  const city = str(a.city ?? a.locality);
+  const address = [street, [zip, city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null;
+  return {
+    id: String(c.id),
+    name: String(c.name ?? ""),
+    org_number: orgOnly(c.org_number ?? c.organization_number),
+    email: str(c.email ?? c.invoice_email),
+    phone: str(c.phone ?? c.phone_number ?? c.telephone),
+    contact_name: str(c.contact_person ?? c.contact_name ?? c.your_reference ?? c.reference),
+    website: str(c.website ?? c.www),
+    address,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
   const url = new URL(req.url);
@@ -152,13 +181,10 @@ Deno.serve(async (req) => {
     if (action === "customers") {
       if (!KEY) return json(req, { configured: false, customers: [] });
       const company = await emitCompany();
-      const list = await listAll<{ id: string; name: string; org_number?: string | null; email?: string | null }>(
-        `/companies/${company.id}/customers`,
-      );
+      const list = await listAll<Record<string, unknown>>(`/companies/${company.id}/customers`);
       return json(req, {
         configured: true,
-        customers: list.map((c) => ({ id: String(c.id), name: c.name, org_number: c.org_number ?? null }))
-          .sort((a, b) => a.name.localeCompare(b.name, "sv")),
+        customers: list.map(customerSummary).sort((a, b) => a.name.localeCompare(b.name, "sv")),
       });
     }
 

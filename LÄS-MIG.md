@@ -68,10 +68,16 @@ Anrop får bara gå till den egna sajten och till Supabase-projektet `eafgstgqps
 
 ## Lägga upp en kund
 
-1. Admin, fliken Kunder: lägg till företaget.
-2. Supabase, Authentication: lägg till eller bjud in kundens e-postadress.
-3. Admin, fliken Kunder: välj företag för den nya användaren.
-4. Lägg upp status under Drift och fakturor under Fakturor.
+Admin, fliken Kunder, knappen Lägg till en kund. Guiden går igenom sex steg:
+
+1. **Start.** En helt ny kund, en förfrågan från hemsidan eller en kund som redan finns i Accounted. Skriv kundens hemsida om den finns.
+2. **Uppgifter.** Fylls i automatiskt från förfrågan, Accounted och hemsidan. Hemsidan läses av serverfunktionen `lookup-site`, som hämtar namn, telefon, e-post, adress och org.nr från sidans strukturerade data, länkar och sidfot, och vid behov från kontaktsidan. Org.nr som är personnummer (enskild firma) hämtas aldrig. Kunden kopplas till Accounted om namnet eller org.nr finns där.
+3. **Drift.** Hemsida, domän och SSL läggs upp och kontrolleras direkt. Säkerhetskopia går att lägga till med status som sätts för hand.
+4. **Avtal.** Föreslås utifrån förfrågan.
+5. **Inloggning.** Inbjudan till Mina sidor skickas till kontaktpersonen om du vill.
+6. **Granska.** Allt sparas när du klickar på Skapa kunden, och resultatet av kontrollerna visas direkt.
+
+Knappen Skapa kund på en förfrågan öppnar samma guide.
 
 ## Testa innan en riktig kund släpps in
 

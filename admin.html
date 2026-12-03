@@ -62,19 +62,16 @@
 </div>
 <!-- Kunder -->
 <div class="panel" data-panel="kunder" hidden>
-<div class="head"><h1 tabindex="-1">Kunder</h1>
-<div class="f search"><label for="q">Sök kund</label><input id="q" type="search" autocomplete="off" placeholder="Namn, kontaktperson eller org.nr"></div></div>
+<div class="head"><h1 tabindex="-1">Kunder</h1><a class="btn terra" href="#nykund">Lägg till en kund</a></div>
+<div class="f search"><label for="q">Sök kund</label><input id="q" type="search" autocomplete="off" placeholder="Namn, kontaktperson eller org.nr"></div>
 <section class="card"><ul id="customers" class="cust-list"></ul></section>
-<section class="card"><h2>Lägg till en kund</h2>
-<form id="companyform" class="inline" method="post">
-<div class="f"><label for="c-name">Företagsnamn</label><input id="c-name" name="name" type="text" maxlength="200" required></div>
-<div class="f"><label for="c-org">Org.nr (valfritt)</label><input id="c-org" name="org_number" type="text" maxlength="20"></div>
-<button class="btn" type="submit">Lägg till</button>
-</form></section>
 <section class="card"><h2>Inloggningar utan företag</h2>
 <p class="lead">Någon som har loggat in men inte är kopplad till en kund ser ingenting på Mina sidor.</p>
 <ul id="loose" class="list"></ul></section>
 </div>
+
+<!-- Ny kund, steg för steg -->
+<div class="panel" data-panel="nykund" hidden><div id="nykund" class="wz"></div></div>
 
 <!-- Kundkort -->
 <div class="panel" data-panel="kund" hidden><div id="kund"></div></div>

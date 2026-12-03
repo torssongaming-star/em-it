@@ -179,7 +179,7 @@
   }
 
   // ---------- Navigering: #oversikt, #kunder, #kund/<id>, #arenden, #arenden/<ärende>, #forfragningar, #drift, #fakturor
-  var PANELS = ['oversikt', 'kunder', 'kund', 'arenden', 'forfragningar', 'drift', 'fakturor', 'konto'];
+  var PANELS = ['oversikt', 'kunder', 'kund', 'nykund', 'arenden', 'forfragningar', 'drift', 'fakturor', 'konto'];
   var current = { tab: 'oversikt', id: null };
   var routed = false;
   var openTickets = {};
@@ -190,8 +190,9 @@
     if (tab !== current.tab || (parts[1] || null) !== current.id) editingCompany = false;
     current = { tab: tab, id: parts[1] || null };
     if (tab === 'arenden' && current.id) { openTickets[current.id] = true; ticketFilter = 'all'; }
+    if (tab === 'nykund' && (!W || W.result || (current.id || '') !== W.startedFrom)) newWizard(current.id);
     document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-panel') !== tab; });
-    var navTab = tab === 'kund' ? 'kunder' : tab;
+    var navTab = tab === 'kund' || tab === 'nykund' ? 'kunder' : tab;
     document.querySelectorAll('nav.tabs a, .adm-who').forEach(function (a) {
       if (a.getAttribute('data-tab') === navTab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
@@ -216,6 +217,7 @@
     else if (current.tab === 'drift') renderServices();
     else if (current.tab === 'fakturor') renderInvoices();
     else if (current.tab === 'konto') renderMe();
+    else if (current.tab === 'nykund') renderWizard();
     renderSide();
   }
 
@@ -412,7 +414,7 @@
     var q = ($('q').value || '').trim().toLowerCase();
     var list = $('customers');
     E.clear(list);
-    if (!D.companies.length) emptyItem(list, 'Inga kunder än. Lägg till den första nedan.');
+    if (!D.companies.length) emptyItem(list, 'Inga kunder än. Lägg till den första med knappen ovan.');
     D.companies.filter(function (c) {
       return !q || [c.name, c.contact_name, c.org_number, c.email, c.phone].join(' ').toLowerCase().indexOf(q) !== -1;
     }).forEach(function (c) {
@@ -453,15 +455,429 @@
     if (!loose.children.length) emptyItem(loose, 'Alla inloggningar är kopplade till en kund.');
   }
   $('q').addEventListener('input', renderCustomers);
-  $('companyform').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    var f = e.target;
-    var res = await db.from('companies').insert({ name: f.elements.name.value.trim(), org_number: f.elements.org_number.value.trim() || null }).select('id').single();
-    if (!ok(res)) return;
-    f.reset();
-    await load(['companies']);
-    window.location.hash = '#kund/' + res.data.id;
-  });
+
+  // ---------- Ny kund, steg för steg. Hämtar det som går från hemsidan, förfrågan och Accounted.
+  var WZ_STEPS = ['Start', 'Uppgifter', 'Drift', 'Avtal', 'Inloggning', 'Granska'];
+  var FREE_MAIL = /@(gmail|hotmail|outlook|live|yahoo|icloud|me|msn|telia|bredband|spray|comhem|tele2|bahnhof|protonmail|proton|gmx)\./i;
+  var W = null;
+  function newWizard(reqId) {
+    W = { step: 0, startedFrom: reqId || '', source: reqId ? 'forfragan' : 'ny', requestId: reqId || '', accId: '', site: '',
+      lookup: null, lookupError: '', busy: false, error: '', result: null,
+      c: { name: '', org_number: '', contact_name: '', phone: '', email: '', address: '', website: '' }, from: {}, acc: '',
+      svc: { hemsida: true, doman: true, ssl: true, backup: false, backupLabel: '' },
+      agr: { tpl: '', price: '', starts_on: today() }, invite: { on: false, email: '', name: '', touched: false } };
+    if (reqId) {
+      var r = openRequests().filter(function (x) { return x.id === reqId; })[0];
+      if (r) W.site = siteFromText(r.contact) || siteFromText(r.message) || '';
+      else { W.source = 'ny'; W.requestId = ''; }
+    }
+  }
+  function openRequests() { return D.requests.filter(function (r) { return r.status !== 'kund' && r.status !== 'avslutad'; }); }
+  // Hemsida ur en e-postadress på företagets domän, eller en adress som står i texten.
+  function siteFromText(t) {
+    t = String(t || '');
+    var m = t.match(/[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/);
+    if (m && !FREE_MAIL.test(m[0])) return m[1].toLowerCase();
+    var d = t.match(/\b(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:se|nu|com|net|org|eu|io|info|biz))\b/i);
+    return d && !FREE_MAIL.test('@' + d[1]) ? d[1].toLowerCase() : '';
+  }
+  function hostOf(t) {
+    var s = String(t || '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').split(/[\/?#\s]/)[0].replace(/:\d+$/, '');
+    return /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(s) ? s : '';
+  }
+  function bareDomain(h) { var p = h.replace(/^www\./, '').split('.'); return p.length > 2 ? p.slice(-2).join('.') : p.join('.'); }
+  function normName(t) { return String(t || '').toLowerCase().replace(/\b(ab|hb|kb|aktiebolag|handelsbolag)\b/g, '').replace(/[^a-z0-9åäöé]/g, ''); }
+  function personalNumber(t) {
+    var d = String(t || '').replace(/\D/g, ''); if (d.length === 12) d = d.slice(2);
+    return d.length === 10 && Number(d[2]) < 2;
+  }
+  function setField(k, v, from) {
+    if (!v || W.c[k]) return;
+    W.c[k] = String(v).slice(0, 200);
+    W.from[k] = from;
+  }
+
+  // Steg 1 -> 2: samla det som går att hämta.
+  async function wizardCollect() {
+    W.c = { name: '', org_number: '', contact_name: '', phone: '', email: '', address: '', website: '' };
+    W.from = {}; W.lookup = null; W.lookupError = ''; W.acc = '';
+    var req = W.source === 'forfragan' ? openRequests().filter(function (x) { return x.id === W.requestId; })[0] : null;
+    var acc = W.source === 'accounted' ? (accCustomers || []).filter(function (x) { return x.id === W.accId; })[0] : null;
+    if (acc) {
+      W.acc = acc.id;
+      ['name', 'org_number', 'contact_name', 'phone', 'email', 'address', 'website'].forEach(function (k) { setField(k, acc[k], 'Accounted'); });
+    }
+    if (req) {
+      var mail = (req.contact || '').indexOf('@') !== -1;
+      setField('name', req.company || req.name, 'förfrågan');
+      setField('contact_name', req.name, 'förfrågan');
+      setField(mail ? 'email' : 'phone', req.contact, 'förfrågan');
+    }
+    var host = hostOf(W.site);
+    if (host) {
+      var res = await E.callFunction('lookup-site', { body: { site: host } });
+      if (!res.ok) W.lookupError = res.data.error || 'Hemsidan gick inte att läsa just nu.';
+      else {
+        W.lookup = res.data;
+        if (!res.data.reachable) W.lookupError = host + ' svarade inte, så inget kunde hämtas därifrån.';
+        var f = res.data.found || {};
+        ['name', 'org_number', 'contact_name', 'phone', 'email', 'address'].forEach(function (k) { setField(k, f[k], 'hemsidan'); });
+        host = res.data.host || host;
+      }
+      setField('website', host, 'du skrev');
+    }
+    if (W.c.org_number && personalNumber(W.c.org_number)) { W.c.org_number = ''; delete W.from.org_number; }
+    // Koppla till Accounted om namnet eller org.nr redan finns där.
+    if (!W.acc && accCustomers && accCustomers.length) {
+      var hit = accCustomers.filter(function (a) {
+        return (W.c.org_number && a.org_number === W.c.org_number) || (normName(a.name) && normName(a.name) === normName(W.c.name));
+      })[0];
+      if (hit) { W.acc = hit.id; W.from.acc = 'hittad'; }
+    }
+    // Avtal: förslag utifrån förfrågan, annars utifrån om kunden har en hemsida.
+    var topic = req ? (req.topic || '') + ' ' + (req.message || '') : '';
+    W.agr.tpl = /hosting|drift/i.test(topic) ? 'Hosting och drift' : /it|nätverk|dator|server|wifi/i.test(topic) && !/hemsida/i.test(topic) ? 'Serviceavtal IT'
+      : /hemsida|sajt|webb/i.test(topic) ? 'Hemsida som tjänst' : '';
+    var t = TEMPLATES.filter(function (x) { return x.name === W.agr.tpl; })[0];
+    W.agr.price = t ? String(t.price) : '';
+    W.svc = { hemsida: !!W.c.website, doman: !!W.c.website, ssl: !!W.c.website, backup: false, backupLabel: '' };
+    W.invite = { on: !!W.c.email, email: W.c.email, name: W.c.contact_name, touched: false };
+  }
+
+  function wzDuplicates() {
+    var n = normName(W.c.name), org = W.c.org_number, dom = W.c.website ? bareDomain(hostOf(W.c.website)) : '';
+    return D.companies.filter(function (c) {
+      return (n && normName(c.name) === n) || (org && c.org_number === org) || (dom && c.website && bareDomain(hostOf(c.website)) === dom);
+    });
+  }
+
+  function wzField(label, key, attrs, hint) {
+    var i = input((attrs && attrs.type) || 'text', W.c[key], Object.assign({ maxlength: '200' }, attrs || {}));
+    i.addEventListener('input', function () { W.c[key] = i.value; delete W.from[key]; tag.hidden = true; });
+    var f = field(label, i, hint);
+    var tag = el('span', { class: 'wz-from', text: W.from[key] ? 'från ' + W.from[key] : '' });
+    tag.hidden = !W.from[key] || W.from[key] === 'du skrev';
+    f.querySelector('label').appendChild(tag);
+    return f;
+  }
+  function wzCheck(label, checked, onchange, hint) {
+    var c = checkbox(checked);
+    c.addEventListener('change', function () { onchange(c.checked); });
+    var id = 'w' + Math.random().toString(36).slice(2, 9);
+    c.id = id;
+    return el('div', { class: 'wz-check' }, [c, el('label', { for: id }, [el('span', { class: 't', text: label }), hint ? el('span', { class: 'm', text: hint }) : null])]);
+  }
+  function wzRadio(name, value, checked, label, hint, onchange) {
+    var id = 'w' + Math.random().toString(36).slice(2, 9);
+    var r = el('input', { type: 'radio', name: name, id: id, value: value });
+    r.checked = checked;
+    r.addEventListener('change', function () { if (r.checked) onchange(value); });
+    return el('div', { class: 'wz-check' }, [r, el('label', { for: id }, [el('span', { class: 't', text: label }), hint ? el('span', { class: 'm', text: hint }) : null])]);
+  }
+
+  function renderWizard() {
+    var box = $('nykund');
+    E.clear(box);
+    if (!W) newWizard('');
+    box.appendChild(el('div', { class: 'head' }, [el('h1', { tabindex: '-1', text: 'Lägg till en kund' }),
+      el('a', { class: 'back', href: '#kunder', text: W && W.result ? 'Till alla kunder' : 'Avbryt' })]));
+    if (W.result) return renderWizardResult(box);
+    var steps = el('ol', { class: 'wz-steps', 'aria-label': 'Steg' });
+    WZ_STEPS.forEach(function (name, i) {
+      var li = el('li', { class: i < W.step ? 'done' : i === W.step ? 'now' : '' });
+      if (i < W.step) li.appendChild(el('button', { type: 'button', text: name, onclick: function () { W.step = i; renderWizard(); focusStep(); } }));
+      else li.appendChild(el('span', { text: name }));
+      if (i === W.step) li.setAttribute('aria-current', 'step');
+      steps.appendChild(li);
+    });
+    box.appendChild(steps);
+    var body = el('section', { class: 'card wz-card' });
+    var form = el('form', { class: 'wz-form', novalidate: true });
+    var parts = [wzStart, wzDetails, wzOps, wzAgreement, wzLogin, wzReview][W.step]();
+    parts.forEach(function (p) { if (p) form.appendChild(p); });
+    if (W.error) form.appendChild(el('p', { class: 'notice err', role: 'alert', text: W.error }));
+    var nextText = W.step === 0 ? (hostOf(W.site) ? 'Hämta uppgifter' : 'Nästa') : W.step === 5 ? 'Skapa kunden' : 'Nästa';
+    var next = el('button', { class: 'btn' + (W.step === 5 ? ' terra' : ''), type: 'submit', text: W.busy ? W.busyText : nextText });
+    next.disabled = W.busy;
+    if (W.busy) next.setAttribute('aria-busy', 'true');
+    form.appendChild(el('div', { class: 'wz-nav' }, [
+      W.step > 0 ? button('Tillbaka', function () { W.error = ''; W.step--; renderWizard(); focusStep(); }) : null, next
+    ]));
+    form.addEventListener('submit', function (e) { e.preventDefault(); wizardNext(); });
+    body.appendChild(form);
+    box.appendChild(body);
+  }
+  function focusStep() { var h = document.querySelector('#nykund .wz-card h2'); if (h) h.focus(); }
+
+  async function wizardNext() {
+    if (W.busy) return;
+    W.error = '';
+    if (W.step === 0) {
+      if (W.source === 'forfragan' && !W.requestId) { W.error = 'Välj vilken förfrågan kunden kommer från.'; return renderWizard(); }
+      if (W.source === 'accounted' && !W.accId) { W.error = 'Välj kunden i Accounted.'; return renderWizard(); }
+      if (W.site && !hostOf(W.site)) { W.error = 'Skriv hemsidan som en adress, till exempel exempel.se.'; return renderWizard(); }
+      W.busy = true; W.busyText = hostOf(W.site) ? 'Hämtar från ' + hostOf(W.site) + ' …' : 'Hämtar …';
+      renderWizard();
+      try { await wizardCollect(); } finally { W.busy = false; }
+    } else if (W.step === 1) {
+      if (!W.c.name.trim()) { W.error = 'Kunden behöver ett namn.'; return renderWizard(); }
+      if (W.c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(W.c.email.trim())) { W.error = 'E-postadressen ser inte rätt ut.'; return renderWizard(); }
+      if (W.c.website && !hostOf(W.c.website)) { W.error = 'Skriv hemsidan som en adress, till exempel exempel.se.'; return renderWizard(); }
+      if (!W.invite.touched) { W.invite.email = W.c.email.trim(); W.invite.name = W.c.contact_name.trim(); W.invite.on = !!W.invite.email; }
+      var hadSite = W.svc.hemsida || W.svc.doman || W.svc.ssl;
+      if (W.c.website && !hadSite && !W.svcTouched) { W.svc.hemsida = W.svc.doman = W.svc.ssl = true; }
+    } else if (W.step === 3) {
+      if (W.agr.tpl && W.agr.price !== '' && !(Number(W.agr.price.replace(',', '.')) >= 0)) { W.error = 'Priset ska vara ett tal, till exempel 795.'; return renderWizard(); }
+    } else if (W.step === 4) {
+      if (W.invite.on && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(W.invite.email.trim())) { W.error = 'Skriv e-postadressen som inbjudan ska gå till.'; return renderWizard(); }
+    } else if (W.step === 5) {
+      return wizardCreate();
+    }
+    W.step++;
+    renderWizard();
+    focusStep();
+  }
+
+  function wzStart() {
+    var reqs = openRequests();
+    var accs = accCustomers || [];
+    var reqSel = select([['', 'Välj förfrågan']].concat(reqs.map(function (r) { return [r.id, r.name + (r.company ? ', ' + r.company : '') + (r.topic ? ' (' + r.topic + ')' : '')]; })), W.requestId, function (v) {
+      W.requestId = v;
+      var r = reqs.filter(function (x) { return x.id === v; })[0];
+      if (r && !W.site) { W.site = siteFromText(r.contact) || siteFromText(r.message); renderWizard(); }
+    }, 'Förfrågan');
+    var accSel = select([['', 'Välj kund i Accounted']].concat(accs.map(function (a) { return [a.id, a.name]; })), W.accId, function (v) {
+      W.accId = v;
+      var a = accs.filter(function (x) { return x.id === v; })[0];
+      if (a && !W.site) { W.site = hostOf(a.website) || siteFromText(a.email); renderWizard(); }
+    }, 'Kund i Accounted');
+    var site = input('text', W.site, { maxlength: '200', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', placeholder: 'exempel.se' });
+    site.addEventListener('input', function () {
+      W.site = site.value;
+      var b = document.querySelector('#nykund .wz-nav .btn:not(.ghost)');
+      if (b) b.textContent = hostOf(site.value) ? 'Hämta uppgifter' : 'Nästa';
+    });
+    function pick(v) { W.source = v; renderWizard(); }
+    return [
+      el('h2', { tabindex: '-1', text: 'Var kommer kunden ifrån?' }),
+      el('fieldset', { class: 'wz-group' }, [
+        el('legend', { class: 'sr-only', text: 'Var kommer kunden ifrån?' }),
+        wzRadio('wz-src', 'ny', W.source === 'ny', 'En helt ny kund', null, pick),
+        reqs.length ? wzRadio('wz-src', 'forfragan', W.source === 'forfragan', 'Från en förfrågan', n(reqs.length, '1 förfrågan är inte hanterad', 'förfrågningar är inte hanterade'), pick) : null,
+        W.source === 'forfragan' ? el('div', { class: 'wz-sub' }, [field('Förfrågan', reqSel)]) : null,
+        accs.length ? wzRadio('wz-src', 'accounted', W.source === 'accounted', 'Kunden finns redan i Accounted', 'Namn, org.nr och kontaktuppgifter hämtas därifrån', pick) : null,
+        W.source === 'accounted' ? el('div', { class: 'wz-sub' }, [field('Kund i Accounted', accSel)]) : null
+      ]),
+      field('Kundens hemsida (valfritt)', site, 'Vi läser av sidan och fyller i namn, telefon, e-post, adress och org.nr som står där. Hemsida, domän och SSL läggs sedan upp i drift och kontrolleras direkt.')
+    ];
+  }
+
+  function wzDetails() {
+    var out = [el('h2', { tabindex: '-1', text: 'Stämmer uppgifterna?' })];
+    var fetched = Object.keys(W.from).filter(function (k) { return k !== 'acc' && W.from[k] !== 'du skrev'; }).length;
+    out.push(el('p', { class: 'lead', text: fetched ? 'Det som är hämtat är markerat. Ändra det som inte stämmer.' : 'Fyll i det du vet. Allt utom namnet går att lägga till senare.' }));
+    if (W.lookupError) out.push(el('p', { class: 'notice', text: W.lookupError + ' Fyll i uppgifterna själv.' }));
+    else if (W.lookup && W.lookup.reachable && !Object.keys(W.lookup.found || {}).filter(function (k) { return W.lookup.found[k]; }).length)
+      out.push(el('p', { class: 'notice', text: 'Hemsidan gick att nå, men inga kontaktuppgifter stod där.' }));
+    var dups = wzDuplicates();
+    if (dups.length) out.push(el('p', { class: 'notice err' }, ['Det finns redan en kund som liknar den här: ',
+      el('a', { href: '#kund/' + dups[0].id, text: dups[0].name }), '. Kontrollera att det inte är samma innan du går vidare.']));
+    out.push(el('div', { class: 'wz-grid' }, [
+      wzField('Företagsnamn', 'name', { required: true, autocomplete: 'off' }),
+      wzField('Org.nr (valfritt)', 'org_number', { maxlength: '20', inputmode: 'numeric', autocomplete: 'off' },
+        W.lookup && W.lookup.personal_number_skipped ? 'Sidan visar ett personnummer (enskild firma), så det hämtades inte. Fyll bara i det om ni behöver det.'
+          : 'För enskild firma är org.nr ägarens personnummer. Fyll bara i det om ni behöver det.'),
+      wzField('Kontaktperson', 'contact_name', { autocomplete: 'off' }),
+      wzField('Telefon', 'phone', { type: 'tel', autocomplete: 'off' }),
+      wzField('E-post', 'email', { type: 'email', autocomplete: 'off', spellcheck: 'false' }),
+      wzField('Adress', 'address', { autocomplete: 'off' }),
+      wzField('Hemsida', 'website', { inputmode: 'url', autocomplete: 'off', spellcheck: 'false' })
+    ]));
+    if (accCustomers && accCustomers.length) {
+      var acc = select([['', 'Inte kopplad']].concat(accCustomers.map(function (a) { return [a.id, a.name]; })), W.acc, function (v) { W.acc = v; delete W.from.acc; });
+      out.push(field('Koppling till Accounted', acc, W.from.acc === 'hittad' ? 'Hittad i Accounted på namn eller org.nr. Fakturorna hämtas automatiskt.' : 'Kopplade kunder får sina fakturor hämtade automatiskt.'));
+    }
+    return out;
+  }
+
+  function wzOps() {
+    var host = hostOf(W.c.website);
+    var out = [el('h2', { tabindex: '-1', text: 'Vad ska vi bevaka?' })];
+    function set(k) { return function (v) { W.svc[k] = v; W.svcTouched = true; }; }
+    if (host) {
+      out.push(el('p', { class: 'lead', text: 'Det här kontrolleras automatiskt varje timme, och första gången direkt när kunden sparas.' }));
+      out.push(el('fieldset', { class: 'wz-group' }, [
+        el('legend', { class: 'sr-only', text: 'Automatisk drift' }),
+        wzCheck('Hemsidan ' + host, W.svc.hemsida, set('hemsida'), 'Att den svarar, och hur snabbt'),
+        wzCheck('Domänen ' + bareDomain(host), W.svc.doman, set('doman'), 'När den går ut, så att den inte glöms bort'),
+        wzCheck('SSL-certifikatet', W.svc.ssl, set('ssl'), 'Att sidan går att öppna säkert')
+      ]));
+    } else {
+      out.push(el('p', { class: 'lead', text: 'Ingen hemsida är angiven, så inget kan kontrolleras automatiskt. Gå tillbaka och fyll i hemsidan om kunden har en, eller lägg till drift senare på kundkortet.' }));
+    }
+    var label = input('text', W.svc.backupLabel, { maxlength: '200', placeholder: 'Till exempel Kontorsservern' });
+    label.addEventListener('input', function () { W.svc.backupLabel = label.value; });
+    out.push(el('fieldset', { class: 'wz-group' }, [
+      el('legend', { class: 'sr-only', text: 'Drift som sätts för hand' }),
+      wzCheck('Säkerhetskopia', W.svc.backup, function (v) { W.svc.backup = v; renderWizard(); }, 'Status sätts för hand')
+    ]));
+    if (W.svc.backup) out.push(el('div', { class: 'wz-sub' }, [field('Vad säkerhetskopieras?', label)]));
+    return out;
+  }
+
+  function wzAgreement() {
+    var out = [el('h2', { tabindex: '-1', text: 'Vilket avtal har kunden?' })];
+    function pick(v) {
+      W.agr.tpl = v;
+      var t = TEMPLATES.filter(function (x) { return x.name === v; })[0];
+      W.agr.price = t ? String(t.price) : '';
+      renderWizard();
+    }
+    var g = el('fieldset', { class: 'wz-group' }, [el('legend', { class: 'sr-only', text: 'Avtal' })]);
+    TEMPLATES.forEach(function (t) {
+      g.appendChild(wzRadio('wz-agr', t.name, W.agr.tpl === t.name, t.name, E.money(t.price) + '/mån exkl. moms' + (t.note ? '. ' + t.note : ''), pick));
+    });
+    g.appendChild(wzRadio('wz-agr', '', !W.agr.tpl, 'Inget avtal just nu', 'Till exempel en kund som betalar per timme', pick));
+    out.push(g);
+    if (W.agr.tpl) {
+      var price = input('text', W.agr.price, { inputmode: 'decimal', maxlength: '10' });
+      price.addEventListener('input', function () { W.agr.price = price.value; });
+      var start = input('date', W.agr.starts_on);
+      start.addEventListener('input', function () { W.agr.starts_on = start.value; });
+      out.push(el('div', { class: 'wz-grid' }, [field('Pris per månad, kr exkl. moms', price), field('Gäller från', start)]));
+    }
+    return out;
+  }
+
+  function wzLogin() {
+    var out = [el('h2', { tabindex: '-1', text: 'Ska kunden kunna logga in?' })];
+    out.push(el('p', { class: 'lead', text: 'På Mina sidor ser kunden status för sin hemsida, sina ärenden och fakturor. Du kan också bjuda in senare från kundkortet.' }));
+    out.push(wzCheck('Bjud in till Mina sidor nu', W.invite.on, function (v) { W.invite.on = v; W.invite.touched = true; renderWizard(); },
+      'De får ett mejl från support@em-it.se där de väljer ett lösenord'));
+    if (W.invite.on) {
+      var em = input('email', W.invite.email, { maxlength: '200', autocomplete: 'off', spellcheck: 'false' });
+      em.addEventListener('input', function () { W.invite.email = em.value; W.invite.touched = true; });
+      var nm = input('text', W.invite.name, { maxlength: '200', autocomplete: 'off' });
+      nm.addEventListener('input', function () { W.invite.name = nm.value; W.invite.touched = true; });
+      out.push(el('div', { class: 'wz-grid wz-sub' }, [field('E-post', em), field('Namn (valfritt)', nm)]));
+    }
+    return out;
+  }
+
+  function wzServices() {
+    var host = hostOf(W.c.website), list = [];
+    if (host && W.svc.hemsida) list.push({ kind: 'hemsida', label: host, auto_check: true });
+    if (host && W.svc.doman) list.push({ kind: 'doman', label: bareDomain(host), auto_check: true });
+    if (host && W.svc.ssl) list.push({ kind: 'ssl', label: host, auto_check: true });
+    if (W.svc.backup) list.push({ kind: 'backup', label: W.svc.backupLabel.trim() || 'Säkerhetskopia', auto_check: false });
+    return list;
+  }
+  function wzReview() {
+    var svcs = wzServices();
+    var req = W.requestId ? openRequests().filter(function (x) { return x.id === W.requestId; })[0] : null;
+    var rows = [
+      ['Kund', [W.c.name, W.c.org_number].filter(Boolean).join(', ')],
+      ['Kontakt', [W.c.contact_name, W.c.phone, W.c.email].filter(Boolean).join(', ') || 'Inga kontaktuppgifter'],
+      ['Adress', W.c.address || null],
+      ['Hemsida', hostOf(W.c.website) || null],
+      ['Accounted', W.acc ? accName(W.acc) : (accCustomers && accCustomers.length ? 'Inte kopplad' : null)],
+      ['Drift', svcs.length ? svcs.map(function (s) { return (L.kind[s.kind] || s.kind) + ' ' + s.label; }).join(', ') : 'Inget'],
+      ['Avtal', W.agr.tpl ? W.agr.tpl + ', ' + E.money(Number(String(W.agr.price).replace(',', '.')) || 0) + '/mån från ' + E.date(W.agr.starts_on) : 'Inget avtal'],
+      ['Inloggning', W.invite.on ? 'Inbjudan skickas till ' + W.invite.email.trim() : 'Ingen inbjudan nu'],
+      ['Förfrågan', req ? 'Från ' + req.name + ' markeras som kund' : null]
+    ].filter(function (r) { return r[1]; });
+    var dl = el('dl', { class: 'facts wz-facts' });
+    rows.forEach(function (r) { dl.appendChild(el('dt', { text: r[0] })); dl.appendChild(el('dd', { text: r[1] })); });
+    return [el('h2', { tabindex: '-1', text: 'Ser allt rätt ut?' }), el('p', { class: 'lead', text: 'När du skapar kunden sparas allt på en gång och driften kontrolleras direkt.' }), dl];
+  }
+
+  async function wizardCreate() {
+    W.busy = true; W.busyText = 'Skapar kunden …';
+    renderWizard();
+    var steps = [];
+    var c = W.c;
+    var res = await db.from('companies').insert({
+      name: c.name.trim(), org_number: c.org_number.trim() || null, contact_name: c.contact_name.trim() || null, phone: c.phone.trim() || null,
+      email: c.email.trim() || null, address: c.address.trim() || null, website: hostOf(c.website) || null, accounted_customer_id: W.acc || null
+    }).select('id').single();
+    if (res.error) {
+      W.busy = false;
+      W.error = 'Kunden gick inte att spara: ' + res.error.message;
+      return renderWizard();
+    }
+    var id = res.data.id;
+    steps.push({ ok: true, text: c.name.trim() + ' är sparad' + (W.acc ? ' och kopplad till Accounted' : '') });
+
+    if (W.requestId) {
+      var u = await db.from('contact_requests').update({ status: 'kund', handled: true }).eq('id', W.requestId);
+      steps.push({ ok: !u.error, text: u.error ? 'Förfrågan gick inte att markera som kund: ' + u.error.message : 'Förfrågan är markerad som kund' });
+    }
+
+    var svcs = wzServices();
+    if (svcs.length) {
+      var s = await db.from('services').insert(svcs.map(function (x) { return Object.assign({ company_id: id }, x); })).select('id, auto_check');
+      if (s.error) steps.push({ ok: false, text: 'Driften gick inte att lägga upp: ' + s.error.message });
+      else {
+        W.busyText = 'Kontrollerar hemsidan …';
+        renderWizard();
+        await Promise.all((s.data || []).filter(function (x) { return x.auto_check; }).map(function (x) {
+          return E.callFunction('check-services', { body: { id: x.id } });
+        }));
+        steps.push({ ok: true, svc: (s.data || []).map(function (x) { return x.id; }) });
+      }
+    }
+
+    if (W.agr.tpl) {
+      var t = TEMPLATES.filter(function (x) { return x.name === W.agr.tpl; })[0];
+      var a = await db.from('agreements').insert({ company_id: id, name: t.name, monthly_price: Number(String(W.agr.price).replace(',', '.')) || null,
+        starts_on: W.agr.starts_on || null, includes: t.includes, note: t.note });
+      steps.push({ ok: !a.error, text: a.error ? 'Avtalet gick inte att spara: ' + a.error.message : 'Avtal: ' + t.name + ', ' + E.money(Number(String(W.agr.price).replace(',', '.')) || 0) + '/mån' });
+    }
+
+    if (W.invite.on) {
+      W.busyText = 'Skickar inbjudan …';
+      renderWizard();
+      var inv = await E.callFunction('invite-user', { body: { email: W.invite.email.trim(), full_name: W.invite.name.trim(), company_id: id } });
+      steps.push({ ok: inv.ok, text: inv.ok ? 'Inbjudan skickad till ' + W.invite.email.trim() : 'Inbjudan skickades inte: ' + (inv.data.error || 'okänt fel') + ' Du kan bjuda in från kundkortet.' });
+    }
+
+    await load(['companies', 'services', 'agreements', 'requests', 'profiles']);
+    W.busy = false;
+    W.result = { id: id, steps: steps };
+    renderWizard();
+    var h = document.querySelector('#nykund .wz-card h2');
+    if (h) h.focus();
+  }
+
+  function renderWizardResult(box) {
+    var r = W.result;
+    var allOk = r.steps.every(function (s) { return s.ok; });
+    var ul = el('ul', { class: 'wz-done' });
+    r.steps.forEach(function (s) {
+      if (s.svc) {
+        D.services.filter(function (x) { return s.svc.indexOf(x.id) !== -1; }).forEach(function (x) {
+          ul.appendChild(el('li', {}, [el('span', { class: 'dot dot-' + x.status, 'aria-hidden': 'true' }),
+            el('span', {}, [el('strong', { text: (L.kind[x.kind] || x.kind) + ' ' + x.label }), ' ',
+              el('span', { class: 'm', text: x.auto_check ? (x.check_message || 'Kontrolleras inom en timme') + (x.renews_on ? ', gäller till ' + E.date(x.renews_on) : '') : 'Status sätts för hand' })])]));
+        });
+      } else {
+        ul.appendChild(el('li', {}, [el('span', { class: 'dot dot-' + (s.ok ? 'ok' : 'nere'), 'aria-hidden': 'true' }), el('span', { text: s.text })]));
+      }
+    });
+    box.appendChild(el('section', { class: 'card wz-card' }, [
+      el('h2', { tabindex: '-1', text: allOk ? 'Kunden är upplagd' : 'Kunden är upplagd, men allt gick inte' }),
+      ul,
+      el('div', { class: 'wz-nav' }, [
+        el('a', { class: 'btn ghost', href: '#nykund', text: 'Lägg till en till', onclick: function (e) {
+          e.preventDefault();
+          newWizard('');
+          if (window.location.hash !== '#nykund') window.location.hash = '#nykund';
+          else { renderWizard(); focusStep(); }
+        } }),
+        el('a', { class: 'btn', href: '#kund/' + r.id, text: 'Öppna kundkortet' })
+      ])
+    ]));
+  }
 
   // ---------- Kundkort
   var editingCompany = false;
@@ -852,16 +1268,7 @@
               return true;
             });
           }, 'ghost', 'Anteckning för ' + r.name),
-          r.status !== 'kund' ? button('Skapa kund', async function () {
-            var isMail = (r.contact || '').indexOf('@') !== -1;
-            var res = await db.from('companies').insert({ name: (r.company || r.name).slice(0, 200), contact_name: r.name,
-              email: isMail ? r.contact : null, phone: isMail ? null : r.contact }).select('id').single();
-            if (!ok(res, 'Kunden gick inte att skapa')) return;
-            await db.from('contact_requests').update({ status: 'kund', handled: true }).eq('id', r.id);
-            await load(['companies', 'requests']);
-            done('Kunden är skapad. Lägg in avtal och drift, och bjud in kontaktpersonen.');
-            window.location.hash = '#kund/' + res.data.id;
-          }, 'ghost', 'Skapa kund av förfrågan från ' + r.name) : null,
+          r.status !== 'kund' ? el('a', { class: 'btn small ghost', href: '#nykund/' + r.id, text: 'Skapa kund', 'aria-label': 'Skapa kund av förfrågan från ' + r.name }) : null,
           removeButton('förfrågan från ' + r.name, async function () {
             if (ok(await db.from('contact_requests').delete().eq('id', r.id))) reload(['requests']);
           })
