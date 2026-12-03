@@ -49,7 +49,7 @@ export function textOf(html: string): string {
       .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
       .replace(/<(br|\/p|\/div|\/li|\/h\d|\/address|\/footer|\/section)[^>]*>/gi, "\n")
       .replace(/<[^>]+>/g, " "),
-  ).replace(/[ \t ]+/g, " ").replace(/\n\s*/g, "\n");
+  ).replace(/[ \t\u00a0]+/g, " ").replace(/\n\s*/g, "\n");
 }
 
 function attr(tag: string, name: string): string | null {
