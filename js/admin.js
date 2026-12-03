@@ -18,6 +18,16 @@
     E.notice(msg, 'Den här sidan är bara för EM-IT.', 'err');
     return;
   }
+  // Admin kräver tvåstegsverifiering. Databasen släpper inte fram admin utan den, så visa vägen dit.
+  if ((await E.assurance()).current !== 'aal2') {
+    E.clear(msg);
+    msg.appendChild(el('section', { class: 'card gate' }, [
+      el('h1', { text: 'Slå på tvåstegsverifiering' }),
+      el('p', { text: 'Admin ser alla kunders uppgifter. Därför krävs en kod från en app i telefonen när du loggar in, utöver lösenordet eller länken. Det tar ett par minuter att slå på.' }),
+      el('p', {}, [el('a', { class: 'btn', href: 'tvasteg.html', text: 'Slå på tvåstegsverifiering' })])
+    ]));
+    return;
+  }
   $('content').hidden = false;
   var db = E.client;
 

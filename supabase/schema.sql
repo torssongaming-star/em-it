@@ -405,3 +405,9 @@ update public.contact_requests set status = 'avslutad' where handled;
 drop policy contact_insert on public.contact_requests;
 create policy contact_insert on public.contact_requests for insert to anon, authenticated
   with check (handled = false and status = 'ny' and note is null);
+
+-- ---------- Extra skydd (säkerhetstest 2026-12-03), samma som sakerhet-2026-12-03.sql
+revoke all on table public.companies, public.invoices, public.profiles, public.services,
+  public.tickets, public.user_roles, public.contact_requests from anon;
+grant insert on table public.contact_requests to anon;
+revoke truncate, references, trigger on all tables in schema public from anon, authenticated;

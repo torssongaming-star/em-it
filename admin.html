@@ -16,7 +16,7 @@
 <body>
 <header class="bar"><div class="bar-in">
 <a class="brand" href="index.html"><i aria-hidden="true"></i>EM-IT <small>Admin</small></a>
-<div class="bar-right"><span id="who" class="who"></span><a class="link" href="portal.html">Mina sidor</a><button id="logout" class="link" type="button">Logga ut</button></div>
+<div class="bar-right"><span id="who" class="who"></span><a class="link" href="portal.html">Mina sidor</a><a class="link" href="nytt-losenord.html?for=byt&amp;fran=admin">Byt lösenord</a><a class="link" href="tvasteg.html">Tvåsteg</a><button id="logout" class="link" type="button">Logga ut</button></div>
 </div></header>
 <main class="admin-main">
 <div id="msg" aria-live="polite"></div>
@@ -44,7 +44,7 @@
 <div class="f search"><label for="q">Sök kund</label><input id="q" type="search" autocomplete="off" placeholder="Namn, kontaktperson eller org.nr"></div></div>
 <section class="card"><ul id="customers" class="cust-list"></ul></section>
 <section class="card"><h2>Lägg till en kund</h2>
-<form id="companyform" class="inline">
+<form id="companyform" class="inline" method="post">
 <div class="f"><label for="c-name">Företagsnamn</label><input id="c-name" name="name" type="text" maxlength="200" required></div>
 <div class="f"><label for="c-org">Org.nr (valfritt)</label><input id="c-org" name="org_number" type="text" maxlength="20"></div>
 <button class="btn" type="submit">Lägg till</button>
@@ -75,7 +75,7 @@
 <section class="card">
 <div class="head"><h1 tabindex="-1">Drift och status</h1><button id="checknow" class="btn ghost" type="button">Kontrollera nu</button></div>
 <p class="lead">Hemsida, domän och SSL kontrolleras automatiskt varje timme. Ange domänen som namn, till exempel <strong>exempel.se</strong>. Noteringen syns för kunden.</p>
-<form id="serviceform" class="inline">
+<form id="serviceform" class="inline" method="post">
 <div class="f"><label for="s-company">Kund</label><select id="s-company" name="company_id" required></select></div>
 <div class="f"><label for="s-kind">Typ</label><select id="s-kind" name="kind"><option value="hemsida">Hemsidan</option><option value="doman">Domän</option><option value="ssl">SSL</option><option value="backup">Säkerhetskopia</option><option value="annat">Övrigt</option></select></div>
 <div class="f"><label for="s-label">Namn, t.ex. domänen</label><input id="s-label" name="label" type="text" maxlength="200" required></div>
@@ -92,7 +92,7 @@
 <div class="head"><h1 tabindex="-1">Fakturor</h1><button id="syncnow" class="btn ghost" type="button">Hämta från Accounted</button></div>
 <p id="accstatus" class="lead">Kontrollerar kopplingen till Accounted …</p>
 <details><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Lägg till en faktura för hand</summary>
-<form id="invoiceform" class="inline" style="margin-top:12px">
+<form id="invoiceform" class="inline" style="margin-top:12px" method="post">
 <div class="f"><label for="i-company">Kund</label><select id="i-company" name="company_id" required></select></div>
 <div class="f"><label for="i-number">Fakturanr</label><input id="i-number" name="number" type="text" maxlength="40" required></div>
 <div class="f"><label for="i-date">Datum</label><input id="i-date" name="issued_on" type="date" required></div>

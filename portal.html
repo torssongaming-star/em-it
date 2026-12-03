@@ -39,7 +39,7 @@
 
 <section id="arenden" class="card" aria-labelledby="tickets-title">
 <div class="head"><h2 id="tickets-title">Ärenden och ändringar</h2><button id="newbtn" class="btn" type="button" aria-expanded="false" aria-controls="ticketform">Nytt ärende</button></div>
-<form id="ticketform" class="stack box" hidden>
+<form id="ticketform" class="stack box" hidden method="post">
 <div class="f"><label for="t-cat">Vad gäller det?</label><select id="t-cat" name="category"><option value="hemsida">Hemsidan</option><option value="it">IT, datorer eller nätverk</option></select></div>
 <div class="f"><label for="t-title">Vad vill ni ha hjälp med?</label><input id="t-title" name="title" type="text" maxlength="200" required placeholder="Till exempel: Byt öppettider på startsidan…"></div>
 <div class="f"><label for="t-desc">Mer detaljer (valfritt)</label><textarea id="t-desc" name="description" rows="4" maxlength="4000"></textarea></div>
@@ -85,6 +85,9 @@
 <h3 class="sub">Har inloggning till Mina sidor</h3>
 <ul id="people" class="plain"></ul>
 <p class="fine">Stämmer något inte, eller vill ni att en kollega ska kunna logga in? Skriv ett ärende eller ring oss.</p>
+<h3 class="sub">Er inloggning</h3>
+<p class="fine">Ni loggar in med e-postadress och lösenord, eller med en länk via mejl.</p>
+<p><a class="btn small ghost" href="nytt-losenord.html?for=byt">Välj eller byt lösenord</a></p>
 </section>
 
 </div>

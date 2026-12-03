@@ -8,7 +8,9 @@ men fungerar på vilket webbhotell som helst. Inloggning, databas och fillagring
 | Fil | Vad den är |
 |---|---|
 | `index.html` | Startsidan. Kontaktformuläret sparar förfrågningar i databasen. |
-| `login.html` | Inloggning med engångslänk via e-post. |
+| `login.html` | Inloggning med e-post och lösenord, eller med en engångslänk via e-post. |
+| `nytt-losenord.html` | Välja lösenord första gången, återställa ett glömt och byta lösenord. |
+| `tvasteg.html` | Tvåstegsverifiering med kod från en app i telefonen. Krävs för admin. |
 | `portal.html` | Mina sidor: status, ärenden och fakturor för kundens eget företag. |
 | `admin.html` | Er vy: förfrågningar, ärenden, kunder, drift och fakturor. |
 | `js/config.js` | Här klistrar du in adressen och nyckeln till ert Supabase-projekt. |
@@ -27,9 +29,12 @@ men fungerar på vilket webbhotell som helst. Inloggning, databas och fillagring
    till `js/config.js`. Använd aldrig service_role-nyckeln där.
 4. **Ställ in inloggningen** under Authentication i Supabase:
    - Stäng av att nya användare kan registrera sig själva.
+   - Under Email: sätt minsta lösenordslängd till 12 (samma som `MIN_PASSWORD` i `js/app.js`)
+     och slå på Secure password change.
    - Lägg till adressen där sidan körs som tillåten adress för omdirigering,
-     till exempel `http://localhost:8080/portal.html` när du testar och
-     `https://em-it.se/portal.html` när sidan är live.
+     till exempel `http://localhost:8080/**` när du testar och
+     `https://em-it.se/**` när sidan är live. Både `portal.html` och `nytt-losenord.html` används.
+   - Klistra in mejlmallarna, se `supabase/mejlmallar/LÄS-MIG.md`.
 5. **Skapa dig själv.** Lägg till din e-postadress som användare under Authentication.
    Kör sedan detta i SQL-editorn:
 
@@ -40,6 +45,26 @@ men fungerar på vilket webbhotell som helst. Inloggning, databas och fillagring
 
 6. **Starta lokalt.** Kör `python -m http.server 8080` i den här mappen och öppna
    `http://localhost:8080`. Inloggningslänken fungerar inte om du öppnar filerna med dubbelklick.
+
+## Tvåstegsverifiering för admin
+
+Admin kräver en sexsiffrig kod från en autentiseringsapp, utöver lösenordet eller länken.
+Kravet sitter på tre ställen: `private.is_admin()` i databasen (`supabase/tvasteg-admin.sql`),
+`getCaller` i serverfunktionerna (`common.ts`) och sidan `admin.html`. Kunder har det inte.
+
+- **Slå på:** logga in, gå till `tvasteg.html` och skanna QR-koden. Lägg gärna till en reservtelefon.
+- **Tappat telefonen:** logga in på supabase.com, öppna SQL-editorn och kör
+  `delete from auth.mfa_factors where user_id = (select id from auth.users where email = 'DIN-EPOST');`
+  Logga sedan in på sajten och slå på tvåstegsverifieringen igen. Ha därför tvåstegsverifiering
+  på ditt Supabase-konto också, annars är det den vägen någon tar sig förbi.
+
+## Säkerhetspolicyn (CSP) i vercel.json
+
+Webbläsaren kör bara skript från egna filer och de två små skript som står direkt i sidhuvudet
+(klassen `js` och Vercels statistik). De två godkänns med sin kontrollsumma (`sha256-…`).
+Ändrar du något av dem, eller lägger till ett nytt skript direkt i en sida, måste kontrollsumman
+i `vercel.json` uppdateras. Annars stoppar webbläsaren skriptet. Lägg hellre ny kod i en fil under `js/`.
+Anrop får bara gå till den egna sajten och till Supabase-projektet `eafgstgqpsrtwwdewbsq`.
 
 ## Lägga upp en kund
 

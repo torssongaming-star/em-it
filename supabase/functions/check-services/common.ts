@@ -48,6 +48,17 @@ export type Caller = {
   asUser: ReturnType<typeof createClient> | null;
 };
 
+// Läser aal ur en inloggningsnyckel (JWT) som redan är kontrollerad.
+function tokenAal(token: string): string {
+  try {
+    const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = JSON.parse(atob(part + "=".repeat((4 - (part.length % 4)) % 4)));
+    return typeof json.aal === "string" ? json.aal : "aal1";
+  } catch {
+    return "aal1";
+  }
+}
+
 export async function getCaller(req: Request): Promise<Caller> {
   const result: Caller = { userId: null, isAdmin: false, isCron: false, asUser: null };
 
@@ -68,7 +79,9 @@ export async function getCaller(req: Request): Promise<Caller> {
 
   const roles = await service.from("user_roles").select("role")
     .eq("user_id", data.user.id).eq("role", "admin").maybeSingle();
-  result.isAdmin = !!roles.data;
+  // Admin räknas bara med tvåstegsverifiering (aal2), samma krav som private.is_admin() i databasen.
+  // Nyckeln är redan kontrollerad av getUser ovan, så det går bra att läsa nivån ur den.
+  result.isAdmin = !!roles.data && tokenAal(token) === "aal2";
 
   result.asUser = createClient(SUPABASE_URL, ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },

@@ -2,5 +2,7 @@ User-agent: *
 Disallow: /login.html
 Disallow: /portal.html
 Disallow: /admin.html
+Disallow: /nytt-losenord.html
+Disallow: /tvasteg.html
 
 Sitemap: https://em-it.se/sitemap.xml

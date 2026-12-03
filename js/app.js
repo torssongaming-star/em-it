@@ -42,7 +42,29 @@ window.EMIT = (function () {
     if (text) target.appendChild(el('p', { class: 'notice' + (kind ? ' ' + kind : ''), role: 'status', text: text }));
   }
 
-  // Skickar besökaren till inloggningen om det saknas session.
+  // Tvåstegsverifiering: current är nivån för den här inloggningen, next den som kontot klarar.
+  // aal1 = lösenord eller länk, aal2 = även kod från appen. Själva skyddet ligger i databasen.
+  async function assurance() {
+    try {
+      var r = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (r.data) return { current: r.data.currentLevel, next: r.data.nextLevel };
+    } catch (e) { /* räknas som aal1 */ }
+    return { current: 'aal1', next: 'aal1' };
+  }
+  function needsCode(a) { return a.current !== 'aal2' && a.next === 'aal2'; }
+
+  // Vart man skickas efter kodsteget. Bara fasta mål, så att adressen inte kan peka ut en annan sajt.
+  var AFTER = { portal: 'portal.html', admin: 'admin.html', tvasteg: 'tvasteg.html' };
+  var PW_MODES = ['valkommen', 'aterstall', 'byt', 'svagt'];
+  function afterCode(sedan, mode) {
+    if (sedan === 'losenord') return 'nytt-losenord.html?for=' + (PW_MODES.indexOf(mode) !== -1 ? mode : 'byt');
+    return AFTER[sedan] || null;
+  }
+  function codeStep(sedan, mode) {
+    window.location.replace('login.html?steg=kod&sedan=' + encodeURIComponent(sedan) + (mode ? '&for=' + encodeURIComponent(mode) : ''));
+  }
+
+  // Skickar besökaren till inloggningen om det saknas session, och till kodsteget om kontot har tvåstegsverifiering.
   async function requireSession() {
     if (!client) return null;
     var res = await client.auth.getSession();
@@ -52,7 +74,16 @@ window.EMIT = (function () {
       window.location.replace('login.html' + (code ? '?fel=' + encodeURIComponent(code) : ''));
       return null;
     }
+    if (needsCode(await assurance())) {
+      codeStep(/admin\.html$/.test(window.location.pathname) ? 'admin' : (/tvasteg\.html$/.test(window.location.pathname) ? 'tvasteg' : 'portal'));
+      return null;
+    }
     return res.data.session;
+  }
+  // Har kontot rollen admin? Läser bara den egna raden, vilket är tillåtet även före kodsteget.
+  async function hasAdminRole(userId) {
+    var r = await client.from('user_roles').select('role').eq('user_id', userId).eq('role', 'admin').maybeSingle();
+    return !!(r.data);
   }
   async function loadMe(userId) {
     var p = await client.from('profiles').select('id, email, full_name, company_id, companies(id, name)').eq('id', userId).maybeSingle();
@@ -124,6 +155,47 @@ window.EMIT = (function () {
   }
   function pill(kind, text) { return el('span', { class: 'pill pill-' + kind, text: text }); }
 
+  // ---------- Lösenord
+  var MIN_PASSWORD = 12; // Samma gräns ska stå i Supabase: Authentication, Email, Minimum password length.
+
+  // Knappen Visa/Dölj bredvid ett lösenordsfält.
+  function passwordToggles(root) {
+    Array.prototype.forEach.call((root || document).querySelectorAll('.auth-show'), function (b) {
+      var input = document.getElementById(b.getAttribute('aria-controls'));
+      if (!input) return;
+      b.addEventListener('click', function () {
+        var show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        b.setAttribute('aria-pressed', show ? 'true' : 'false');
+        b.textContent = show ? 'Dölj' : 'Visa';
+        input.focus();
+      });
+    });
+  }
+
+  // Kontroll innan ett nytt lösenord skickas. Svarar med en feltext, eller tom text om det går bra.
+  // Supabase kontrollerar samma sak på servern, det här är bara för att ge svar direkt.
+  function passwordProblem(pw, email) {
+    var chars = Array.from(pw || '');
+    if (!pw || !pw.trim()) return 'Skriv ett lösenord.';
+    if (chars.length < MIN_PASSWORD) return 'Lösenordet behöver vara minst ' + MIN_PASSWORD + ' tecken. Nu är det ' + chars.length + '.';
+    if (new TextEncoder().encode(pw).length > 72) return 'Lösenordet får vara högst 72 tecken.';
+    if (new Set(chars).size < 4) return 'Lösenordet är för enkelt. Blanda fler olika tecken, eller skriv några ord i rad.';
+    var name = (email || '').split('@')[0].toLowerCase();
+    if (name.length >= 4 && pw.toLowerCase().indexOf(name) !== -1) return 'Lösenordet får inte innehålla er e-postadress.';
+    return '';
+  }
+
+  // Felkoder från Supabase vid lösenordsbyte, i klartext.
+  function passwordError(err) {
+    var code = err && err.code;
+    if (code === 'weak_password') return 'Lösenordet är för svagt. Välj minst ' + MIN_PASSWORD + ' tecken, gärna några ord i rad.';
+    if (code === 'same_password') return 'Det är samma lösenord som ni har nu. Välj ett annat.';
+    if (err && err.status === 429) return 'Ni har försökt många gånger på kort tid. Vänta några minuter och försök igen.';
+    if (err && !err.status) return 'Det gick inte att nå servern. Kontrollera uppkopplingen och försök igen.';
+    return 'Lösenordet gick inte att spara. Försök igen, eller ring 070-846 91 39 så hjälper vi er.';
+  }
+
   // Datum och tid i klartext: "i dag 14:05", "i går 09:12" eller "3 dec. 14:05".
   function when(v) {
     if (!v) return '';
@@ -180,5 +252,7 @@ window.EMIT = (function () {
   return { configured: configured, client: client, el: el, clear: clear, date: date, money: money,
     notice: notice, requireSession: requireSession, loadMe: loadMe, signOut: signOut, LABELS: LABELS, pill: pill,
     callFunction: callFunction, openPdf: openPdf, invoiceState: invoiceState, when: when,
-    messageItem: messageItem, waitingForUs: waitingForUs };
+    messageItem: messageItem, waitingForUs: waitingForUs, arrival: arrival,
+    assurance: assurance, needsCode: needsCode, afterCode: afterCode, codeStep: codeStep, hasAdminRole: hasAdminRole,
+    MIN_PASSWORD: MIN_PASSWORD, passwordToggles: passwordToggles, passwordProblem: passwordProblem, passwordError: passwordError };
 })();

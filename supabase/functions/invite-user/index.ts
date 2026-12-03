@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
   if (!company.data) return json(req, { error: "Välj ett företag." }, 400);
 
   const { data, error } = await service.auth.admin.inviteUserByEmail(email, {
-    redirectTo: `${siteOrigin(req)}/portal.html`,
+    redirectTo: `${siteOrigin(req)}/nytt-losenord.html?for=valkommen`,
     data: { full_name: fullName },
   });
   if (error) {
