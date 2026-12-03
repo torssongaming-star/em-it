@@ -22,7 +22,7 @@
 }
 
 *,*::before,*::after{box-sizing:border-box}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header-h) + 16px);touch-action:manipulation}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{margin:0;font-family:var(--sans);font-size:17px;line-height:1.6;color:var(--ink);background:var(--cream);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 img{max-width:100%;height:auto;display:block}
@@ -463,3 +463,7 @@ a.link-arrow:hover svg,.service-card:hover .link-arrow svg{transform:translateX(
   @media (prefers-reduced-motion:reduce){.mobile-cta{transition:none}}
   .site-footer{padding-bottom:calc(32px + 70px + env(safe-area-inset-bottom))}
 }
+
+/* Granskning mot Vercels riktlinjer: siffror i samma bredd, och fokus hamnar inte under mobilraden */
+.price,.num,.plan-total,.status-list strong{font-variant-numeric:tabular-nums}
+@media (max-width:640px){html{scroll-padding-bottom:96px}}

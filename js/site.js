@@ -168,7 +168,7 @@
     if (trap.value || Date.now() - loadedAt < 3000) { form.reset(); say('Tack! Vi har tagit emot er förfrågan och hör av oss.'); return; }
     var btn = form.querySelector('button[type="submit"]');
     btn.disabled = true;
-    say('Skickar …');
+    say('Skickar…');
     var res;
     try {
       var client = await getClient();
