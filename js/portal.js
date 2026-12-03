@@ -21,6 +21,8 @@
   var previewId = me.isAdmin ? new URLSearchParams(window.location.search).get('kund') : null;
   var preview = !!previewId;
   var companyId = preview ? previewId : (me.profile && me.profile.company_id);
+  // Admin utan eget kundföretag har inget att se här: direkt till adminvyn.
+  if (!companyId && me.isAdmin) { window.location.replace('admin.html'); return; }
   if (!companyId) {
     E.notice(msg, me.isAdmin
       ? 'Du är inloggad som admin och har inget eget kundföretag. Öppna en kund i Admin och välj Visa som kunden för att se deras Mina sidor.'

@@ -5,23 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/source-serif-4-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="theme-color" content="#B4472A">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#B4472A" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#9C3B21" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="css/app.css">
 <title>Admin | EM-IT</title>
 </head>
-<body>
-<header class="bar"><div class="bar-in">
-<a class="brand" href="index.html"><i aria-hidden="true"></i>EM-IT <small>Admin</small></a>
-<div class="bar-right"><span id="who" class="who"></span><a class="link" href="portal.html">Mina sidor</a><a class="link" href="nytt-losenord.html?for=byt&amp;fran=admin">Byt lösenord</a><a class="link" href="tvasteg.html">Tvåsteg</a><button id="logout" class="link" type="button">Logga ut</button></div>
-</div></header>
-<main class="admin-main">
-<div id="msg" aria-live="polite"></div>
-<div id="content" class="admin" hidden>
-<nav class="tabs" aria-label="Admin">
+<body class="adm">
+<div class="adm-shell">
+<aside class="adm-side">
+<a class="adm-brand" href="#oversikt" translate="no"><i aria-hidden="true"></i>EM-IT <small>Admin</small></a>
+<nav class="tabs adm-nav" aria-label="Admin">
 <a href="#oversikt" data-tab="oversikt">Översikt</a>
 <a href="#kunder" data-tab="kunder">Kunder</a>
 <a href="#arenden" data-tab="arenden">Ärenden<span id="c-arenden" class="count" title="Väntar på svar"></span></a>
@@ -29,15 +27,39 @@
 <a href="#drift" data-tab="drift">Drift</a>
 <a href="#fakturor" data-tab="fakturor">Fakturor</a>
 </nav>
-
+<div class="adm-me">
+<a class="adm-who" href="#konto" data-tab="konto"><span id="me-initial" class="adm-avatar" aria-hidden="true"></span><span><strong id="me-name">Ditt konto</strong><span id="who" class="who"></span></span></a>
+<button id="logout" class="adm-out" type="button">Logga ut</button>
+</div>
+</aside>
+<main class="adm-main">
+<div id="msg" aria-live="polite"></div>
+<div id="content" class="admin" hidden>
 <!-- Översikt -->
 <div class="panel" data-panel="oversikt">
-<h1 tabindex="-1">Att göra</h1>
-<div id="glance" class="glance"></div>
-<section class="card"><h2>Det här väntar på dig</h2><ul id="todo" class="todo"></ul></section>
-<section id="mecard" class="card"></section>
+<div class="ov-head">
+<h1 id="hello" tabindex="-1">Översikt</h1>
+<p id="hello-sub" class="ov-sub"></p>
 </div>
-
+<div id="glance" class="strip"></div>
+<div class="ov-grid">
+<section class="card"><div class="head"><h2>Att göra</h2><span id="todo-count" class="ov-count"></span></div><ul id="todo" class="todo"></ul></section>
+<div class="ov-side">
+<section id="biz" class="card"></section>
+<section id="ops" class="card"></section>
+</div>
+</div>
+</div>
+<!-- Ditt konto -->
+<div class="panel" data-panel="konto" hidden>
+<h1 tabindex="-1">Ditt konto</h1>
+<section id="mecard" class="card"></section>
+<section class="card">
+<h2>Inloggning</h2>
+<p class="lead">Admin kräver lösenord eller länk, och sedan en kod från appen i telefonen.</p>
+<p class="row"><a class="btn small ghost" href="nytt-losenord.html?for=byt&amp;fran=admin">Byt lösenord</a><a class="btn small ghost" href="tvasteg.html">Tvåstegsverifiering</a></p>
+</section>
+</div>
 <!-- Kunder -->
 <div class="panel" data-panel="kunder" hidden>
 <div class="head"><h1 tabindex="-1">Kunder</h1>
@@ -107,6 +129,7 @@
 
 </div>
 </main>
+</div>
 <script src="js/vendor/supabase.js"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js"></script>
