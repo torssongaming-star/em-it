@@ -69,6 +69,23 @@
     if (el && amne) amne.value = el.getAttribute('data-pick');
   });
 
+  // Den fasta raden i mobilen göms medan någon skriver, så att den inte skymmer fälten.
+  var cta = document.querySelector('.mobile-cta');
+  if (cta) {
+    document.addEventListener('focusin', function (e) { if (e.target.matches('input, textarea, select')) cta.classList.add('is-hidden'); });
+    document.addEventListener('focusout', function () { cta.classList.remove('is-hidden'); });
+    // Raden behövs inte när toppen av sidan eller kontaktdelen syns, där finns samma knappar redan.
+    var watch = [document.querySelector('.hero'), document.getElementById('kontakt')].filter(Boolean);
+    if (watch.length && 'IntersectionObserver' in window) {
+      var seen = new Set();
+      var obs = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) { if (en.isIntersecting) seen.add(en.target); else seen.delete(en.target); });
+        cta.classList.toggle('is-off', seen.size > 0);
+      }, { rootMargin: '0px 0px -25% 0px' });
+      watch.forEach(function (el) { obs.observe(el); });
+    }
+  }
+
   document.querySelectorAll('[data-year]').forEach(function (el) { el.textContent = String(new Date().getFullYear()); });
 
   // Kampanjinnehåll visas bara under kampanjen, och ett meddelande visas när den är slut.
@@ -103,15 +120,32 @@
   function getClient() {
     if (window.EMIT && window.EMIT.client) return Promise.resolve(window.EMIT.client);
     if (!clientPromise) {
+      // Formuläret loggar inte in någon, så kopplingen sparar ingenting i besökarens webbläsare.
       clientPromise = loadScript('/js/vendor/supabase.js')
         .then(function () { return loadScript('/js/config.js'); })
-        .then(function () { return loadScript('/js/app.js'); })
-        .then(function () { return window.EMIT && window.EMIT.client; })
+        .then(function () {
+          var cfg = window.EMIT_CONFIG || {};
+          if (!window.supabase || !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) return null;
+          var mem = {};
+          return window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+            auth: {
+              persistSession: false, autoRefreshToken: false, detectSessionInUrl: false,
+              storage: {
+                getItem: function (k) { return k in mem ? mem[k] : null; },
+                setItem: function (k, v) { mem[k] = v; },
+                removeItem: function (k) { delete mem[k]; }
+              }
+            }
+          });
+        })
         .catch(function (err) { clientPromise = null; throw err; });
     }
     return clientPromise;
   }
   form.addEventListener('focusin', function () { getClient().catch(function () {}); });
+
+  // Robotar fyller i allt direkt. En människa hinner inte skicka inom tre sekunder.
+  var loadedAt = Date.now();
 
   // Dolt fält som bara robotar fyller i.
   var trap = document.createElement('input');
@@ -131,7 +165,7 @@
   form.addEventListener('submit', async function (e) {
     e.preventDefault();
     var f = form.elements;
-    if (trap.value) { form.reset(); say('Tack! Vi har tagit emot er förfrågan och hör av oss.'); return; }
+    if (trap.value || Date.now() - loadedAt < 3000) { form.reset(); say('Tack! Vi har tagit emot er förfrågan och hör av oss.'); return; }
     var btn = form.querySelector('button[type="submit"]');
     btn.disabled = true;
     say('Skickar …');
