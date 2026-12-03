@@ -27,8 +27,29 @@ Regler:
 - Text i orange på sand: använd `--terra-deep` för kontrastens skull.
 - Alla textpar ska klara WCAG 2.2 AA (4,5:1).
 
+## Mörkt läge
+Sajten, Mina sidor, admin och inloggningen följer besökarens systeminställning (`prefers-color-scheme`). Det finns ingen knapp. Värdena ligger i slutet av `css/site.css` och `css/app.css`.
+
+| Roll | Ljust | Mörkt |
+|---|---|---|
+| Sidans bakgrund | #FBF5EA | #18120F |
+| Kort och ytor | #FFFFFF | #221A16 |
+| Sektion / sand | #F3E8D6 | #2B211C |
+| Orange ton på kort | #FBE6DA | #3B2219 |
+| Text | #2B1D17 | #F4ECE5 |
+| Dämpad text | #6B584C | #AD9B8E |
+| Stora orange ytor | #B4472A | #9C3B21 |
+| Orange som text | #9C3B21 | #F0916B |
+
+Regler:
+- Stora orange ytor blir djupare i mörkt läge så att de inte bländar. Orange text blir ljusare så att den syns.
+- Text på krämfärgade knappar och etiketter är alltid mörk (`--on-accent`).
+- QR-koden för tvåstegsverifiering ligger alltid på vitt.
+- Varje sida har `<meta name="color-scheme" content="light dark">` och en `theme-color` per läge.
+
 ## Typsnitt
-- Rubriker: Source Serif 4. Brödtext: Inter. Båda ligger på egen server, ingenting hämtas från Google.
+- Rubriker och logotypen EM-IT: Schibsted Grotesk (variabel vikt 400–900). Brödtext: Inter. Båda ligger på egen server, ingenting hämtas från Google.
+- Rubriker har något tight spärrning (-0.02em, toppens rubrik -0.03em).
 - Rubriker i vanlig meningsform, aldrig versaler.
 - Inget enskilt ord i en rubrik får egen färg eller kursiv.
 - Priser och siffror sätts med `tabular-nums`.
@@ -57,7 +78,7 @@ Regler:
 - Rader med identiska kort som har samma ikonruta och samma mjuka skugga.
 - Numrerade steg 01 / 02 / 03 när innehållet inte är en verklig sekvens.
 - Meta-rader som "A · B · C".
-- Nya paletter i kräm, serif och terrakotta på andra kanaler än den befintliga sajten. Sajten har redan den kombinationen, så vi kompenserar med riktiga foton och riktigt innehåll.
+- Nya paletter i kräm och terrakotta på andra kanaler än den befintliga sajten. Sajten har redan den kombinationen, så vi kompenserar med riktiga foton och riktigt innehåll.
 
 ## Tillgänglighet och kvalitet
 - Synlig fokusmarkering på allt som går att klicka på.
