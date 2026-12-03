@@ -948,9 +948,11 @@
     var fields = [field('Företagsnamn', name), field('Org.nr', org), field('Kontaktperson', cn), field('Telefon', ph), field('E-post', em), field('Adress', ad), field('Hemsida', web)];
     var acc = null;
     if (accCustomers && accCustomers.length) {
-      acc = select([['', 'Inte kopplad']].concat(accCustomers.map(function (a) {
-        return [a.id, a.name + (a.org_number ? ' (' + a.org_number + ')' : '')];
-      })), c.accounted_customer_id);
+      acc = select([['', 'Inte kopplad']]
+        .concat(c.accounted_customer_id && !accFound(c.accounted_customer_id) ? [[c.accounted_customer_id, 'Finns inte i Accounted än (kopplas automatiskt)']] : [])
+        .concat(accCustomers.map(function (a) {
+          return [a.id, a.name + (a.org_number ? ' (' + a.org_number + ')' : '')];
+        })), c.accounted_customer_id);
       fields.push(field('Kund i Accounted', acc, 'Fakturorna hämtas automatiskt varannan timme.'));
     }
     var form = el('form', { class: 'stack' }, fields.concat([el('div', { class: 'row-actions' }, [
@@ -1149,7 +1151,9 @@
   function customerInvoices(c) {
     var list = el('ul', { class: 'list' });
     var invs = byCompany(D.invoices, c.id);
-    if (!invs.length) emptyItem(list, c.accounted_customer_id ? 'Inga fakturor än.' : 'Inga fakturor. Koppla kunden till Accounted under Uppgifter så hämtas de automatiskt.');
+    if (!invs.length) emptyItem(list, c.accounted_customer_id && accCustomers && accCustomers.length && !accFound(c.accounted_customer_id)
+      ? 'Inga fakturor. Kunden finns inte i Accounted än, men kopplas automatiskt när du fakturerar den första gången.'
+      : c.accounted_customer_id ? 'Inga fakturor än.' : 'Inga fakturor. Koppla kunden till Accounted under Uppgifter, eller fakturera den i Accounted så kopplas den automatiskt.');
     invs.slice(0, 8).forEach(function (inv) { list.appendChild(invoiceRow(inv, false)); });
     var extra = invs.length > 8 ? el('a', { class: 'back', href: '#fakturor', text: 'Alla ' + invs.length + ' fakturor' }) : null;
     return card('Fakturor', [list, extra]);
@@ -1321,12 +1325,93 @@
       return true;
     });
   }
+  // ---------- Drift: ett kort per kund, problem först
+  var driftManage = {};
+  var RANK = { nere: 0, varning: 1, ok: 2 };
+  function worst(list) {
+    return list.reduce(function (w, s) { return RANK[s.status] < RANK[w] ? s.status : w; }, 'ok');
+  }
+  function serviceSummary(s) {
+    var auto = s.auto_check && ['hemsida', 'doman', 'ssl'].indexOf(s.kind) !== -1;
+    if (!auto) return (L.service[s.status] || s.status) + (s.detail ? '. ' + s.detail : '') + ' (sätts för hand)';
+    if (!s.checked_at) return 'Kontrolleras inom en timme';
+    if (s.kind === 'doman' && s.renews_on && s.status === 'ok') {
+      var d = daysUntil(s.renews_on);
+      return 'Gäller till ' + E.date(s.renews_on) + (d <= 60 ? ', om ' + d + ' dagar' : '');
+    }
+    if (s.kind === 'ssl' && s.status === 'ok') return 'Giltigt, förnyas automatiskt';
+    return s.check_message || L.service[s.status] || s.status;
+  }
+  function driftCard(c, list) {
+    var w = worst(list);
+    var bad = list.filter(function (s) { return s.status !== 'ok'; }).length;
+    var last = list.reduce(function (m, s) { return s.checked_at && (!m || s.checked_at > m) ? s.checked_at : m; }, null);
+    var order = { hemsida: 0, doman: 1, ssl: 2, backup: 3, annat: 4 };
+    list = list.slice().sort(function (a, b) { return (order[a.kind] - order[b.kind]) || a.label.localeCompare(b.label, 'sv'); });
+    var card = el('section', { class: 'card dcard' + (w !== 'ok' ? ' dcard-' + w : ''), 'aria-label': companyName(c.id) });
+    card.appendChild(el('div', { class: 'dcard-head' }, [
+      el('h2', {}, [el('a', { href: '#kund/' + c.id, text: companyName(c.id) })]),
+      el('span', { class: 'dstate dstate-' + w }, [el('span', { class: 'dot dot-' + w, 'aria-hidden': 'true' }),
+        w === 'ok' ? 'Allt fungerar' : w === 'nere' ? (bad === 1 ? 'Något är nere' : bad + ' saker har problem') : (bad === 1 ? '1 sak att se över' : bad + ' saker att se över')])
+    ]));
+    if (driftManage[c.id]) {
+      var ul = el('ul', { class: 'list' });
+      list.forEach(function (s) { ul.appendChild(serviceRow(s, false)); });
+      card.appendChild(ul);
+    } else {
+      var dl = el('ul', { class: 'dlist' });
+      list.forEach(function (s) {
+        dl.appendChild(el('li', { class: 'd-' + s.status }, [
+          el('span', { class: 'dot dot-' + s.status, 'aria-hidden': 'true' }),
+          el('span', { class: 'k', text: L.kind[s.kind] || s.kind }),
+          el('span', { class: 'v' }, [el('strong', { text: s.label }), el('span', { class: 's', text: serviceSummary(s) })])
+        ]));
+      });
+      card.appendChild(dl);
+    }
+    card.appendChild(el('div', { class: 'dcard-foot' }, [
+      el('span', { class: 'fine', text: last ? 'Kontrollerat ' + E.when(last) : 'Inte kontrollerat än' }),
+      el('div', { class: 'row-actions' }, [
+        driftManage[c.id] ? button('Lägg till', function () { openDriftAdd(c.id); }, 'ghost') : null,
+        button(driftManage[c.id] ? 'Klar' : 'Hantera', function () { driftManage[c.id] = !driftManage[c.id]; renderServices(); }, driftManage[c.id] ? 'solid' : 'ghost',
+          (driftManage[c.id] ? 'Sluta hantera drift för ' : 'Hantera drift för ') + companyName(c.id))
+      ])
+    ]));
+    return card;
+  }
+  function openDriftAdd(companyId) {
+    var d = $('drift-add');
+    d.open = true;
+    $('s-company').value = companyId;
+    d.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    $('s-label').focus({ preventScroll: true });
+  }
   function renderServices() {
-    var list = $('services');
-    E.clear(list);
-    if (!D.services.length) return emptyItem(list, 'Inget upplagt än.');
-    D.services.slice().sort(function (a, b) { return companyName(a.company_id).localeCompare(companyName(b.company_id), 'sv'); })
-      .forEach(function (s) { list.appendChild(serviceRow(s, true)); });
+    var grid = $('drift-cards');
+    var none = $('drift-empty');
+    E.clear(grid);
+    E.clear(none);
+    var groups = D.companies.map(function (c) { return { c: c, list: byCompany(D.services, c.id) }; });
+    var withOps = groups.filter(function (g) { return g.list.length; });
+    var without = groups.filter(function (g) { return !g.list.length; });
+    withOps.sort(function (a, b) { return (RANK[worst(a.list)] - RANK[worst(b.list)]) || companyName(a.c.id).localeCompare(companyName(b.c.id), 'sv'); });
+    withOps.forEach(function (g) { grid.appendChild(driftCard(g.c, g.list)); });
+    var problem = withOps.filter(function (g) { return worst(g.list) !== 'ok'; }).length;
+    var last = D.services.reduce(function (m, s) { return s.checked_at && (!m || s.checked_at > m) ? s.checked_at : m; }, null);
+    $('drift-sum').textContent = !withOps.length ? 'Ingen drift är upplagd än.'
+      : (problem ? problem + ' av ' + withOps.length + ' kunder har något att se över.' : 'Allt fungerar hos ' + (withOps.length === 1 ? 'kunden' : 'alla ' + withOps.length + ' kunder') + '.') +
+        (last ? ' Senast kontrollerat ' + E.when(last) + '.' : '');
+    if (without.length) {
+      none.appendChild(el('section', { class: 'card' }, [
+        el('h2', { text: 'Ingen drift upplagd' }),
+        el('ul', { class: 'list' }, without.map(function (g) {
+          return el('li', {}, [
+            el('div', { class: 'main' }, [el('a', { class: 't', href: '#kund/' + g.c.id, text: g.c.name })]),
+            el('div', { class: 'act' }, [button('Lägg till drift', function () { openDriftAdd(g.c.id); }, 'ghost', 'Lägg till drift för ' + g.c.name)])
+          ]);
+        }))
+      ]));
+    }
   }
   $('serviceform').addEventListener('submit', async function (e) {
     e.preventDefault();
@@ -1377,13 +1462,17 @@
   }
   function renderAccStatus() {
     if (!accCustomers || $('syncnow').hidden) return;
-    var mapped = D.companies.filter(function (c) { return c.accounted_customer_id; }).length;
+    var mapped = D.companies.filter(function (c) { return accFound(c.accounted_customer_id); }).length;
+    var lost = D.companies.filter(function (c) { return c.accounted_customer_id && !accFound(c.accounted_customer_id); });
     $('accstatus').textContent = 'Kopplat till Accounted. ' + mapped + ' av ' + D.companies.length +
-      ' kunder är kopplade till en kund där, och deras fakturor hämtas automatiskt varannan timme. Koppla en kund under Uppgifter på kundkortet.';
+      ' kunder är kopplade till en kund där, och deras fakturor hämtas automatiskt varannan timme. Kunder med samma org.nr eller namn kopplas av sig själva.' +
+      (lost.length ? ' Finns inte i Accounted än: ' + lost.map(function (c) { return c.name; }).join(', ') +
+        '. De kopplas automatiskt när du fakturerar dem första gången.' : '');
   }
+  function accFound(id) { return !!id && (accCustomers || []).some(function (x) { return x.id === id; }); }
   function accName(id) {
     var c = (accCustomers || []).filter(function (x) { return x.id === id; })[0];
-    return c ? c.name : (id ? 'kund ' + id.slice(0, 8) : '');
+    return c ? c.name : (id ? 'finns inte i Accounted än, kopplas automatiskt vid första fakturan' : '');
   }
   $('syncnow').addEventListener('click', async function () {
     var b = $('syncnow');
@@ -1393,8 +1482,10 @@
     b.disabled = false;
     b.textContent = 'Hämta från Accounted';
     if (!res.ok) { E.notice(msg, 'Hämtningen misslyckades: ' + (res.data.error || 'okänt fel'), 'err'); return; }
-    done('Hämtade ' + res.data.invoices + ' fakturor för ' + res.data.customers + ' kunder.');
-    reload(['invoices']);
+    var extra = (res.data.relinked && res.data.relinked.length ? ' Kopplade om ' + res.data.relinked.join(', ') + '.' : '') +
+      (res.data.unmatched && res.data.unmatched.length ? ' Finns inte i Accounted än: ' + res.data.unmatched.join(', ') + '.' : '');
+    done('Hämtade ' + res.data.invoices + ' fakturor för ' + res.data.customers + ' kunder.' + extra);
+    reload(['invoices', 'companies']);
   });
   function invoiceRow(inv, showCompany) {
     var st = E.invoiceState(inv);

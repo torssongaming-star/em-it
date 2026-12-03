@@ -91,9 +91,12 @@
 
 <!-- Drift -->
 <div class="panel" data-panel="drift" hidden>
-<section class="card">
 <div class="head"><h1 tabindex="-1">Drift och status</h1><button id="checknow" class="btn ghost" type="button">Kontrollera nu</button></div>
-<p class="lead">Hemsida, domän och SSL kontrolleras automatiskt varje timme, och statusen uppdateras av sig själv. Säkerhetskopior och övrigt sätter du status på själv. Ange domänen som namn, till exempel <strong>exempel.se</strong>. Noteringen syns för kunden.</p>
+<p id="drift-sum" class="ov-sub"></p>
+<div id="drift-cards" class="drift-grid"></div>
+<div id="drift-empty"></div>
+<details id="drift-add" class="card drift-add"><summary>Lägg till drift för hand</summary>
+<p class="lead">Hemsida, domän och SSL kontrolleras automatiskt varje timme. Säkerhetskopior och övrigt sätter du status på själv. Ange domänen som namn, till exempel <strong>exempel.se</strong>. Noteringen syns för kunden.</p>
 <form id="serviceform" class="inline" method="post">
 <div class="f"><label for="s-company">Kund</label><select id="s-company" name="company_id" required></select></div>
 <div class="f"><label for="s-kind">Typ</label><select id="s-kind" name="kind"><option value="hemsida">Hemsidan</option><option value="doman">Domän</option><option value="ssl">SSL</option><option value="backup">Säkerhetskopia</option><option value="annat">Övrigt</option></select></div>
@@ -102,7 +105,7 @@
 <div class="f"><label for="s-renews">Förnyas (valfritt)</label><input id="s-renews" name="renews_on" type="date"></div>
 <button class="btn" type="submit">Lägg till</button>
 </form>
-<ul id="services" class="list"></ul></section>
+</details>
 </div>
 
 <!-- Fakturor -->

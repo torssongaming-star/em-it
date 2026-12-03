@@ -79,6 +79,10 @@ Admin, fliken Kunder, knappen Lägg till en kund. Guiden går igenom sex steg:
 
 Knappen Skapa kund på en förfrågan öppnar samma guide.
 
+## Fakturor från Accounted
+
+Fakturorna hämtas från bolaget **EM-IT** i Accounted varannan timme (serverfunktionen `accounted`, åtgärden `sync`). Före varje hämtning kontrolleras kopplingarna: en kund vars koppling inte finns i EM-IT, eller som saknar koppling, kopplas om automatiskt om det finns exakt en kund i Accounted med samma org.nr eller samma namn (bolagsform och text inom parentes räknas inte). Kunder som inte finns i Accounted än visas under Fakturor i admin och kopplas när de faktureras första gången.
+
 ## Testa innan en riktig kund släpps in
 
 1. Skapa två låtsasföretag med var sin användare på e-postadresser du själv har.

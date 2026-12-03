@@ -4,6 +4,7 @@
 //   POST ?action=sync       admin eller schemaläggaren: hämtar fakturor till kundportalen
 //   GET  ?action=pdf&id=…   inloggad kund eller admin: fakturans PDF, om databasens regler tillåter
 import { corsHeaders, getCaller, json, service } from "./common.ts";
+import { planLinks, type OurCompany } from "./match.ts";
 
 const BASE = "https://app.accounted.se/api/v1";
 const KEY = Deno.env.get("ACCOUNTED_API_KEY") ?? "";
@@ -66,9 +67,22 @@ type AccInvoice = {
 
 async function sync() {
   const company = await emitCompany();
-  const { data: companies, error } = await service.from("companies").select("id, accounted_customer_id");
+  const { data: companies, error } = await service.from("companies").select("id, name, org_number, accounted_customer_id");
   if (error) throw new Error(error.message);
-  const mapped = (companies ?? []).filter((c) => c.accounted_customer_id);
+
+  // Rätta kopplingar som pekar fel, och koppla kunder som saknar koppling, innan fakturorna hämtas.
+  const customers = await listAll<Record<string, unknown>>(`/companies/${company.id}/customers`);
+  const plan = planLinks((companies ?? []) as OurCompany[], customers);
+  const relinked: string[] = [];
+  for (const r of plan.relink) {
+    const up = await service.from("companies").update({ accounted_customer_id: r.customerId }).eq("id", r.companyId);
+    if (up.error) continue;
+    const row = (companies ?? []).find((c) => c.id === r.companyId);
+    if (row) row.accounted_customer_id = r.customerId;
+    relinked.push(r.name);
+  }
+  const known = new Set(customers.map((a) => String(a.id)));
+  const mapped = (companies ?? []).filter((c) => c.accounted_customer_id && known.has(c.accounted_customer_id));
 
   let upserted = 0;
   const keep: string[] = [];
@@ -110,7 +124,7 @@ async function sync() {
   const stale = (existing.data ?? []).filter((r) => !keep.includes(r.external_id)).map((r) => r.id);
   if (stale.length) await service.from("invoices").delete().in("id", stale);
 
-  return { company: company.name ?? company.id, customers: mapped.length, invoices: upserted, removed: stale.length };
+  return { company: company.name ?? company.id, customers: mapped.length, invoices: upserted, removed: stale.length, relinked, unmatched: plan.unmatched };
 }
 
 // Det guiden "Lägg till en kund" kan fylla i från Accounted. Fältnamnen skiljer sig lite mellan
