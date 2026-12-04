@@ -217,7 +217,7 @@ window.EMIT = (function () {
     var n = (name || '').trim();
     if (!n || n.indexOf('@') !== -1) return { name: 'EM-IT', img: null };
     var first = n.split(/\s+/)[0];
-    var img = /^sebastian$/i.test(first) ? '/images/sebastian-96.webp' : (/^emil$/i.test(first) ? '/images/emil-96.webp' : null);
+    var img = /^emil$/i.test(first) ? '/images/emil-96.webp' : null;
     return { name: first + ' på EM-IT', img: img };
   }
 

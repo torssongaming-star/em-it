@@ -5,9 +5,9 @@ Det här är EM-IT:s designbeslut. Den som ändrar sajten, människa eller AI, f
 Tekniska värden finns i `css/site.css` under `:root`. Ändras ett värde där ska det ändras här också.
 
 ## Vilka vi är på sajten
-- Två personer som driver EM-IT i Norrköping: Emil Torsson (IT och tekniken) och Sebastian Stenvall (försäljning och kundrelationer).
+- Emil Torsson driver EM-IT i Norrköping och är den kunden pratar med. Sajten visar bara Emil.
 - Vi säljer två saker lika noga: hemsidor som tjänst och IT för småföretag i Östergötland.
-- Det som skiljer oss från andra: samma två personer från första samtalet till drift, fasta priser och en kontakt för både hemsida och IT.
+- Det som skiljer oss från andra: samma person från första samtalet till drift, fasta priser och en kontakt för både hemsida och IT.
 
 ## Färger
 | Roll | Variabel | Värde | Används till |
@@ -55,7 +55,7 @@ Regler:
 - Priser och siffror sätts med `tabular-nums`.
 
 ## Bilder och foton
-- Riktiga foton på Emil och Sebastian och riktiga skärmbilder av kundsajter. Inga stockfoton, inga AI-genererade personer och inga AI-genererade kundbilder.
+- Riktiga foton på Emil och riktiga skärmbilder av kundsajter. Inga stockfoton, inga AI-genererade personer och inga AI-genererade kundbilder.
 - Porträtt i naturligt ljus, gärna i jobbet hos kunder. Nya jobbfoton är på väg.
 - Kunders namn, citat och bilder visas bara med kundens godkännande.
 

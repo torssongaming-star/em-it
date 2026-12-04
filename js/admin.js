@@ -905,7 +905,7 @@
   // ---------- Kundkort
   var editingCompany = false;
   var TEMPLATES = [
-    { name: 'Hemsida som tjänst', price: 795, includes: 'Design och bygge\nHosting, domän och SSL\nÄndringar och uppdateringar\nSupport från samma två personer', note: 'Startavgift 7 995 kr.' },
+    { name: 'Hemsida som tjänst', price: 795, includes: 'Design och bygge\nHosting, domän och SSL\nÄndringar och uppdateringar\nSupport från samma person', note: 'Startavgift 7 995 kr.' },
     { name: 'Hosting och drift', price: 595, includes: 'Hosting, SSL och uppdateringar\nNågon att ringa när något krånglar', note: null },
     { name: 'Serviceavtal IT', price: 1995, includes: 'Löpande skötsel av nätverk, datorer och servrar\nUpp till fem användare\nSamma person varje gång', note: 'Därefter 395 kr per användare och månad.' }
   ];

@@ -254,6 +254,10 @@ a.link-arrow:hover svg,.service-card:hover .link-arrow svg{transform:translateX(
 .about-grid .section-head{margin-bottom:0;position:sticky;top:calc(var(--header-h) + 32px)}
 .people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
 .person{display:grid;gap:14px;align-content:start}
+.people-solo{grid-template-columns:1fr}
+.people-solo .person{grid-template-columns:auto minmax(0,1fr);column-gap:32px;row-gap:10px}
+.people-solo .person-photo{grid-row:1/span 3}
+.people-solo .person h3{align-self:end}
 .photo-ph{aspect-ratio:4/5;display:grid;place-items:center;padding:16px;border-radius:var(--r-l);border:1.5px dashed var(--line-2);background:repeating-linear-gradient(135deg,#F6EDDF 0 14px,#F1E5D1 14px 28px);text-align:center;color:var(--muted);font-weight:600;font-size:.95rem}
 .person-photo{width:168px;height:168px;border-radius:50%;object-fit:cover;background:var(--sand);box-shadow:0 0 0 6px var(--paper),0 14px 30px rgba(43,29,23,.16)}
 .photo-credit{font-size:.78rem;color:var(--muted)}
@@ -449,7 +453,7 @@ a.link-arrow:hover svg,.service-card:hover .link-arrow svg{transform:translateX(
   .mini-cases{grid-template-columns:1fr}
 }
 
-@media (max-width:640px){.person-photo{width:136px;height:136px}}
+@media (max-width:640px){.person-photo{width:136px;height:136px}.people-solo .person{grid-template-columns:1fr}.people-solo .person-photo{grid-row:auto}}
 
 /* Fast rad med Ring och Boka i mobilen */
 .mobile-cta{display:none}
