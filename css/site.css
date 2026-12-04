@@ -33,6 +33,7 @@ h1,h2,h3,h4{margin:0;font-family:var(--display);font-weight:650;line-height:1.1;
 svg{flex:none}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:6px}
 .site-header :focus-visible,.hero :focus-visible,.contact :focus-visible,.plan-featured :focus-visible,.jobs :focus-visible,.numbers :focus-visible,.site-footer :focus-visible{outline-color:var(--accent)}
+a[href^="tel:"],a[href^="mailto:"]{white-space:nowrap}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .skip{position:absolute;left:16px;top:-120px;z-index:100;background:var(--ink);color:var(--on-ink);padding:12px 18px;border-radius:999px;font-weight:600;text-decoration:none}
 .skip:focus{top:12px}
@@ -80,7 +81,7 @@ a.link-arrow:hover svg,.service-card:hover .link-arrow svg{transform:translateX(
 .brand-mark{width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(255,241,214,.25)}
 .nav{display:flex;align-items:center;gap:2px;margin-left:12px}
 .nav a{color:#fff;text-decoration:none;font-weight:500;padding:10px 14px;border-radius:999px;transition:background-color .2s}
-.nav a:hover{background:rgba(255,255,255,.13)}
+.nav a:hover{background:rgba(43,29,23,.14)}
 .nav .nav-extra{display:none}
 .header-actions{margin-left:auto;display:flex;align-items:center;gap:6px}
 .header-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:10px 12px;border-radius:999px;color:#fff;text-decoration:none;font-weight:600}
@@ -285,7 +286,7 @@ a.link-arrow:hover svg,.service-card:hover .link-arrow svg{transform:translateX(
 .contact-copy{display:grid;gap:18px}
 .contact h2{font-size:clamp(2.2rem,4vw,3.3rem)}
 .contact .lead{color:var(--peach);font-size:1.15rem}
-.direct{display:grid;gap:18px;margin-top:14px;padding:24px;border-radius:var(--r);background:rgba(255,241,214,.1);border:1px solid rgba(255,233,221,.3)}
+.direct{display:grid;gap:18px;margin-top:14px;padding:24px;border-radius:var(--r);background:rgba(43,29,23,.16);border:1px solid rgba(255,233,221,.22)}
 .direct-top{display:flex;align-items:center;gap:14px;color:var(--peach)}
 .direct-top strong{display:block;color:#fff;font-size:1.05rem}
 .direct dl{margin:0;display:grid;gap:12px}
@@ -319,7 +320,7 @@ a.link-arrow:hover svg,.service-card:hover .link-arrow svg{transform:translateX(
 .footer-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:56px;padding-top:24px;border-top:1px solid rgba(233,214,200,.18);font-size:.9rem}
 
 /* Undersidor: Hemsidor och IT-tjänster */
-.nav a[aria-current="page"]{background:rgba(255,255,255,.16)}
+.nav a[aria-current="page"]{background:rgba(43,29,23,.22)}
 .crumbs{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px;font-size:.92rem;color:var(--peach)}
 .crumbs li{display:flex;align-items:center;gap:8px}
 .crumbs li+li::before{content:"/";opacity:.6}
@@ -406,6 +407,7 @@ a.link-arrow:hover svg,.service-card:hover .link-arrow svg{transform:translateX(
   .nav{display:none;position:absolute;left:0;right:0;top:var(--header-h);flex-direction:column;align-items:stretch;gap:0;margin:0;padding:8px var(--gutter) 24px;background:var(--terra);border-top:1px solid var(--terra-line);box-shadow:0 24px 40px rgba(43,29,23,.28)}
   .nav.is-open{display:flex}
   .nav a{padding:15px 4px;border-radius:0;border-bottom:1px solid rgba(255,233,221,.25);font-size:1.1rem}
+  .nav a[aria-current="page"]{background:none;box-shadow:inset 3px 0 0 var(--accent);padding-left:14px;font-weight:700}
   .nav .nav-extra{display:block}
   .service-grid,.case-grid,.steps,.plans-grid,.it-grid,.it-bottom{grid-template-columns:1fr}
   .client-list{justify-content:flex-start;gap:4px 32px}

@@ -32,13 +32,13 @@
 <form id="loginform" class="auth-form" method="post">
 <div class="auth-field">
 <label for="email">E-postadress</label>
-<input id="email" name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="namn@foretag.se" required aria-describedby="email-err">
+<input id="email" name="email" type="email" autocomplete="username" inputmode="email" spellcheck="false" placeholder="namn@foretag.se" required aria-describedby="email-err">
 <p id="email-err" class="auth-err" hidden>Skriv en hel e-postadress, till exempel namn@foretag.se.</p>
 </div>
 <div class="auth-field">
 <div class="auth-label-row"><label for="password">Lösenord</label><button id="forgot" class="auth-inline" type="button">Glömt lösenordet?</button></div>
 <div class="auth-pw">
-<input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required aria-describedby="pw-err">
+<input id="password" name="password" type="password" autocomplete="current-password" spellcheck="false" required aria-describedby="pw-err">
 <button class="auth-show" type="button" aria-controls="password" aria-pressed="false">Visa</button>
 </div>
 <p id="pw-err" class="auth-err" hidden>Skriv ert lösenord.</p>
@@ -56,7 +56,7 @@
 <form id="resetform" class="auth-form" method="post">
 <div class="auth-field">
 <label for="reset-email">E-postadress</label>
-<input id="reset-email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="namn@foretag.se" required aria-describedby="reset-email-err">
+<input id="reset-email" name="email" type="email" autocomplete="email" inputmode="email" spellcheck="false" placeholder="namn@foretag.se" required aria-describedby="reset-email-err">
 <p id="reset-email-err" class="auth-err" hidden>Skriv en hel e-postadress, till exempel namn@foretag.se.</p>
 </div>
 <button id="resetbtn" class="auth-btn" type="submit"><span class="auth-spin" aria-hidden="true"></span><span class="lbl">Skicka länken</span></button>

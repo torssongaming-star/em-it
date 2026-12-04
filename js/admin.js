@@ -196,6 +196,7 @@
     document.querySelectorAll('nav.tabs a, .adm-who').forEach(function (a) {
       if (a.getAttribute('data-tab') === navTab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
+    showActiveTab();
     render();
     if (routed) {
       var h = document.querySelector('[data-panel="' + tab + '"] h1');
@@ -229,17 +230,39 @@
     $('me-initial').textContent = (name || session.user.email || '?').trim().charAt(0).toUpperCase();
   }
 
+  // På mobil är menyn en rad som går att svepa i sidled. Se till att den aktiva fliken syns.
+  function showActiveTab() {
+    var nav = document.querySelector('nav.adm-nav'), a = nav && nav.querySelector('a[aria-current="page"]');
+    if (!a || nav.scrollWidth <= nav.clientWidth) return;
+    var nr = nav.getBoundingClientRect(), ar = a.getBoundingClientRect();
+    var left = ar.left - nr.left + nav.scrollLeft, right = ar.right - nr.left + nav.scrollLeft;
+    if (left < nav.scrollLeft + 16) nav.scrollLeft = Math.max(0, left - 16);
+    else if (right > nav.scrollLeft + nav.clientWidth - 36) nav.scrollLeft = right - nav.clientWidth + 36;
+    navEdge();
+  }
+  // Tona ut kanten åt det håll där det finns fler flikar att svepa fram.
+  function navEdge() {
+    var nav = document.querySelector('nav.adm-nav');
+    if (!nav) return;
+    nav.classList.toggle('at-start', nav.scrollLeft <= 2);
+    nav.classList.toggle('at-end', nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 2);
+  }
+  (function () {
+    var nav = document.querySelector('nav.adm-nav');
+    if (!nav) return;
+    nav.addEventListener('scroll', navEdge, { passive: true });
+    window.addEventListener('resize', navEdge);
+  })();
+
   function renderCounts() {
     var w = waiting().length;
     var r = D.requests.filter(function (x) { return x.status === 'ny'; }).length;
-    var aT = document.querySelector('nav.tabs a[data-tab="arenden"]');
-    var aR = document.querySelector('nav.tabs a[data-tab="forfragningar"]');
+    // Siffran syns, men skärmläsare får hela meningen i stället för bara en siffra.
     $('c-arenden').textContent = w ? String(w) : '';
     $('c-forfragningar').textContent = r ? String(r) : '';
-    $('c-arenden').setAttribute('aria-hidden', 'true');
-    $('c-forfragningar').setAttribute('aria-hidden', 'true');
-    aT.setAttribute('aria-label', 'Ärenden' + (w ? ', ' + w + ' väntar på svar' : ''));
-    aR.setAttribute('aria-label', 'Förfrågningar' + (r ? ', ' + r + ' nya' : ''));
+    $('c-arenden-sr').textContent = w ? ', ' + w + ' väntar på svar' : '';
+    $('c-forfragningar-sr').textContent = r ? ', ' + r + ' nya' : '';
+    showActiveTab();
   }
 
   // ---------- Översikt: det som väntar på dig, och hur affären går

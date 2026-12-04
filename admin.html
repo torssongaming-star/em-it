@@ -19,11 +19,11 @@
 <div class="adm-shell">
 <aside class="adm-side">
 <a class="adm-brand" href="#oversikt" translate="no"><i aria-hidden="true"></i>EM-IT <small>Admin</small></a>
-<nav class="tabs adm-nav" aria-label="Admin">
+<nav class="tabs adm-nav at-start" aria-label="Admin">
 <a href="#oversikt" data-tab="oversikt">Översikt</a>
 <a href="#kunder" data-tab="kunder">Kunder</a>
-<a href="#arenden" data-tab="arenden">Ärenden<span id="c-arenden" class="count" title="Väntar på svar"></span></a>
-<a href="#forfragningar" data-tab="forfragningar">Förfrågningar<span id="c-forfragningar" class="count" title="Nya"></span></a>
+<a href="#arenden" data-tab="arenden">Ärenden<span id="c-arenden" class="count" title="Väntar på svar" aria-hidden="true"></span><span id="c-arenden-sr" class="sr-only"></span></a>
+<a href="#forfragningar" data-tab="forfragningar">Förfrågningar<span id="c-forfragningar" class="count" title="Nya" aria-hidden="true"></span><span id="c-forfragningar-sr" class="sr-only"></span></a>
 <a href="#drift" data-tab="drift">Drift</a>
 <a href="#fakturor" data-tab="fakturor">Fakturor</a>
 </nav>
@@ -110,11 +110,11 @@
 
 <!-- Fakturor -->
 <div class="panel" data-panel="fakturor" hidden>
-<section class="card">
 <div class="head"><h1 tabindex="-1">Fakturor</h1><button id="syncnow" class="btn ghost" type="button">Hämta från Accounted</button></div>
-<p id="accstatus" class="lead">Kontrollerar kopplingen till Accounted …</p>
-<details><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Lägg till en faktura för hand</summary>
-<form id="invoiceform" class="inline" style="margin-top:12px" method="post">
+<p id="accstatus" class="ov-sub">Kontrollerar kopplingen till Accounted …</p>
+<section class="card"><ul id="invoices" class="list"></ul></section>
+<details class="card drift-add"><summary>Lägg till en faktura för hand</summary>
+<form id="invoiceform" class="inline" method="post">
 <div class="f"><label for="i-company">Kund</label><select id="i-company" name="company_id" required></select></div>
 <div class="f"><label for="i-number">Fakturanr</label><input id="i-number" name="number" type="text" maxlength="40" required></div>
 <div class="f"><label for="i-date">Datum</label><input id="i-date" name="issued_on" type="date" required></div>
@@ -124,7 +124,6 @@
 <button class="btn" type="submit">Lägg till</button>
 </form>
 </details>
-<ul id="invoices" class="list"></ul></section>
 </div>
 
 </div>
